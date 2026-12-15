@@ -25,6 +25,18 @@ test('the portal forwards only the expected paths and HTTP methods', () => {
   assert.equal(Object.values(portalProxy(target, true))[0].bypass(request()), false)
 })
 
+test('OAuth permits state creation and single-provider login callbacks only', () => {
+  assert.equal(isPortalRequest('POST', '/api/oauth/state'), true)
+  for (const slug of ['linuxdo', 'github', 'custom-sso-2']) {
+    const path = '/api/oauth/' + slug
+    assert.equal(isPortalRequest('GET', path), true)
+    for (const method of ['POST', 'PUT', 'DELETE']) assert.equal(isPortalRequest(method, path), false)
+  }
+  for (const path of ['state', '', 'wechat', 'verify', 'email', 'bind', 'github/bind', 'github%2Fbind', '../user/self']) {
+    assert.equal(isPortalRequest('GET', '/api/oauth/' + path), false, path)
+  }
+})
+
 test('catalog and overview metrics only enable the two user-facing GET endpoints', () => {
   for (const path of ['/api/perf-metrics', '/api/perf-metrics/summary']) {
     assert.equal(isPortalRequest('GET', path), true)

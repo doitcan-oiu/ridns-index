@@ -1,6 +1,8 @@
 # 用规范化的 $uri 限定方法和门户路径。查询参数由 proxy_pass 原样保留。
 map "$request_method:$uri" $ridns_user_api {
     default 0;
+    ~^POST:/api/oauth/state$ 1;
+    "~^GET:/api/oauth/(?!(?:state|wechat|email|bind|verify)$)[a-z0-9-]{1,64}$" 1;
     ~^GET:/api/(status|notice|pricing|perf-metrics|perf-metrics/summary|verification)$ 1;
     ~^GET:/api/user/(login/encryption-key|logout|self|self/groups|models|aff|topup/info)$ 1;
     ~^POST:/api/user/(login|login/2fa|register|auth/refresh|auth/logout|topup|aff_transfer)$ 1;

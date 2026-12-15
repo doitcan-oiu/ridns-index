@@ -1,6 +1,7 @@
 import { languageSettings, translate as t } from './language.ts'
 import { displayKey, maskedKey, tokenNamePattern } from './token.ts'
-import type { Gateway, GroupPerformance, LogEntry, LogFilters, LogScope, LogStats, Model, ModelGroup, Site, TaskEntry, Token, User } from './types'
+import type { Gateway, GroupPerformance, LogEntry, LogFilters, LogScope, LogStats, Model, ModelGroup, OAuthState, Site, TaskEntry, Token, User } from './types'
+import { validProvider } from './oauth.ts'
 import { priceFor, type Rate } from './pricing.ts'
 import { readTiers } from './log-billing.ts'
 import { createDemo } from './demo.ts'
@@ -197,6 +198,7 @@ type Challenge = {
   require_2fa?: boolean; require_verification?: boolean; flow_token?: string
   methods?: { method: string; available: boolean }[]
 }
+type LoginReply = User | Auth | Challenge
 type Settings = Site & {
   password_register_enabled?: boolean; password_login_enabled?: boolean
   password_login_encryption_enabled?: boolean; topup_link?: string
@@ -262,7 +264,7 @@ const sessionKey = 'ridns.session'
 // mutation or chat directly against another host if the proxy fails.
 async function portalFetch(path: string, options: RequestInit & { headers: Record<string, string> }) {
   const route = path.split('?')[0]
-  const needsCookie = route === '/api/verification' ||
+  const needsCookie = route === '/api/verification' || route.startsWith('/api/oauth/') ||
     /^\/api\/user\/(?:login|register|auth|logout)(?:\/|$)/.test(route) ||
     !!options.headers['New-Api-User']
   try {
@@ -338,6 +340,8 @@ export function createGateway(storage = globalThis.window?.localStorage): Gatewa
     const headers: Record<string, string> = { Accept: 'application/json', 'Accept-Language': languageSettings().locale }
     if (path === '/status' || path === '/notice') return headers
     if (json) headers['Content-Type'] = 'application/json'
+    // Login must never inherit an access token intended for account binding.
+    if (path.startsWith('/oauth/')) return headers
     if (auth) headers.Authorization = 'Bearer ' + auth.access_token
     if (/^\d+$/.test(hint)) headers['New-Api-User'] = hint
     if (path.startsWith('/user/auth/') && hint.startsWith('sid:')) headers['X-Auth-Session'] = hint.slice(4)
@@ -348,12 +352,13 @@ export function createGateway(storage = globalThis.window?.localStorage): Gatewa
     const route = path.split('?')[0]
     // Only share in-flight reads. Never reuse a verification, sign-out, or
     // encryption challenge, and never serve pre-mutation data to a later read.
-    const read = method === 'GET' && !['/verification', '/user/logout', '/user/login/encryption-key'].includes(route)
+    const oauth = route.startsWith('/oauth/')
+    const read = method === 'GET' && !oauth && !['/verification', '/user/logout', '/user/login/encryption-key'].includes(route)
     if (!read) reads.clear()
     const key = languageSettings().locale + ' ' + path
     const pending = read && reads.get(key)
     if (pending) return pending as Promise<Envelope<T>>
-    const task = send<T>(path, method, body, payment, read || route === '/user/auth/refresh' ? route : undefined)
+    const task = send<T>(path, method, body, payment, read || oauth || route === '/user/auth/refresh' ? route : undefined)
     if (!read) return task
     reads.set(key, task)
     try {
@@ -501,6 +506,17 @@ export function createGateway(storage = globalThis.window?.localStorage): Gatewa
     return (await current<User>('/user/self')).data
   }
 
+  async function loginResult(data: LoginReply): Promise<User | '2fa'> {
+    if (!data || typeof data !== 'object') throw new Error(t('登录响应不完整。', 'The sign-in response was incomplete.'))
+    if ('user' in data || 'id' in data) return completeLogin(data)
+    if (!data.require_2fa && !data.require_verification) throw new Error(t('登录响应无法识别。', 'Unexpected sign-in response.'))
+    if (data.methods?.length && !data.methods.some(m => m.method === '2fa' && m.available)) {
+      throw new Error(t('该账户需要使用通行密钥，请通过原站登录。', 'This account requires a passkey. Sign in on the original site.'))
+    }
+    flowToken = data.flow_token
+    return '2fa'
+  }
+
   return {
     ...createWallet(current, () => site),
     async chatModels(group) {
@@ -611,15 +627,34 @@ export function createGateway(storage = globalThis.window?.localStorage): Gatewa
       } else {
         fields = { password }
       }
-      const { data } = await request<User | Auth | Challenge>(query('/user/login', { turnstile }), 'POST', { username, ...fields })
-      if (!data) throw new Error(t('登录响应不完整。', 'The sign-in response was incomplete.'))
-      if ('user' in data || 'id' in data) return completeLogin(data)
-      if (!data.require_2fa && !data.require_verification) throw new Error(t('登录响应无法识别。', 'Unexpected sign-in response.'))
-      if (data.methods?.length && !data.methods.some(m => m.method === '2fa' && m.available)) {
-        throw new Error(t('该账户需要使用通行密钥，请通过原站登录。', 'This account requires a passkey. Sign in on the original site.'))
+      const { data } = await request<LoginReply>(query('/user/login', { turnstile }), 'POST', { username, ...fields })
+      return loginResult(data)
+    },
+    async oauthState(provider, aff) {
+      if (!validProvider(provider)) throw new Error(t('无效的登录方式。', 'Invalid sign-in provider.'))
+      flowToken = undefined
+      const { data } = await request<OAuthState>('/oauth/state', 'POST', {
+        provider, intent: 'login', aff: aff?.trim() || undefined,
+      })
+      const invalid = t('第三方登录请求无效或已过期，请重新登录。', 'Invalid or expired sign-in request. Please start again.')
+      if (typeof data?.flow_token !== 'string' || !data.flow_token.trim() ||
+          !Number.isSafeInteger(data.expires_at) || data.expires_at <= Date.now() / 1000) throw new Error(invalid)
+      if (data.authorization_url != null && data.authorization_url !== '' || provider === 'telegram') {
+        if (typeof data.authorization_url !== 'string' || !URL.canParse(data.authorization_url)) throw new Error(invalid)
+        const url = new URL(data.authorization_url)
+        if (url.protocol !== 'https:' || url.username || url.password) throw new Error(invalid)
       }
-      flowToken = data.flow_token
-      return '2fa'
+      return data
+    },
+    async oauthLogin(provider, code, state) {
+      if (!validProvider(provider) || !code.trim() || !state.trim()) {
+        throw new Error(t('第三方登录回调无效，请重新登录。', 'Invalid sign-in callback. Please start again.'))
+      }
+      flowToken = undefined
+      // A code is single-use. Do not refresh an old session or retry this GET on a 401.
+      const { data, message } = await request<LoginReply>(query('/oauth/' + provider, { code, state }))
+      if (message === 'bind') throw new Error(t('收到账号绑定响应，请重新登录。', 'Unexpected account binding response. Please sign in again.'))
+      return loginResult(data)
     },
     async twoFactor(code) {
       return completeLogin((await request<User | Auth>('/user/login/2fa', 'POST', { code, flow_token: flowToken })).data)

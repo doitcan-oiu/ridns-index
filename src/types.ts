@@ -23,6 +23,11 @@ export type Announcement = {
   type?: string
   title?: string
 }
+export type OAuthState = {
+  flow_token: string
+  expires_at: number
+  authorization_url?: string
+}
 export type Site = {
   system_name?: string
   announcements_enabled?: boolean
@@ -34,6 +39,27 @@ export type Site = {
   quota_per_unit?: number
   password_login?: boolean
   password_register?: boolean
+  github_oauth?: boolean
+  github_client_id?: string
+  discord_oauth?: boolean
+  discord_client_id?: string
+  linuxdo_oauth?: boolean
+  linuxdo_client_id?: string
+  oidc_enabled?: boolean
+  oidc_client_id?: string
+  oidc_authorization_endpoint?: string
+  oidc_display_name?: string
+  telegram_oauth?: boolean
+  telegram_oauth_configured?: boolean
+  custom_oauth_providers?: {
+    id?: number
+    name: string
+    slug: string
+    icon?: string
+    client_id: string
+    authorization_endpoint: string
+    scopes?: string
+  }[]
   register_enabled?: boolean
   email_verification?: boolean
   turnstile_check?: boolean
@@ -243,6 +269,8 @@ export interface Gateway {
   performanceSummary(hours: number, scope?: LogScope): Promise<PerformanceSummary | null>
   me(): Promise<User | null>
   login(username: string, password: string, turnstile?: string): Promise<User | '2fa'>
+  oauthState(provider: string, aff?: string): Promise<OAuthState>
+  oauthLogin(provider: string, code: string, state: string): Promise<User | '2fa'>
   twoFactor(code: string): Promise<User>
   register(data: { username: string; password: string; email?: string; verification_code?: string; aff_code?: string }, turnstile?: string): Promise<void>
   sendCode(email: string, turnstile?: string): Promise<void>

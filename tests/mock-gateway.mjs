@@ -15,13 +15,14 @@ export function mockGateway(t, reply) {
     assert.equal(options.cache, 'no-store', path)
     assert.equal(options.redirect, 'error', path)
     const headers = new Headers(options.headers)
-    if (url.pathname === '/api/status' || url.pathname === '/api/notice') {
+    const oauth = url.pathname.startsWith('/api/oauth/')
+    if (oauth || url.pathname === '/api/status' || url.pathname === '/api/notice') {
       for (const name of ['Authorization', 'New-Api-User', 'X-Auth-Session', 'Cookie']) {
         assert.equal(headers.has(name), false, 'Unexpected ' + name + ' on public request ' + path)
       }
     }
     const needsCookie = /^\/api\/user\/(?:login|auth|logout|register)(?:\/|$)/.test(url.pathname) ||
-      url.pathname === '/api/verification' || headers.has('New-Api-User')
+      oauth || url.pathname === '/api/verification' || headers.has('New-Api-User')
     assert.equal(options.credentials, needsCookie ? 'same-origin' : 'omit', path)
     return reply(path, options, url)
   })

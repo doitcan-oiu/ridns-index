@@ -1,4 +1,5 @@
 import type { ProxyOptions } from 'vite'
+import { validProvider } from '../src/oauth.ts'
 
 // Keep this list in sync with portal-api-map.inc and portal-server.inc.
 // Match the raw path exactly. Query strings are forwarded unchanged.
@@ -11,7 +12,7 @@ const reads = new Set([
   'subscription/plans', 'subscription/self',
 ])
 const posts = new Set([
-  'user/login', 'user/login/2fa', 'user/register', 'user/auth/refresh', 'user/auth/logout',
+  'oauth/state', 'user/login', 'user/login/2fa', 'user/register', 'user/auth/refresh', 'user/auth/logout',
   'user/aff_transfer', 'user/topup', 'user/creem/pay', 'token/',
 ])
 
@@ -19,6 +20,7 @@ export function isPortalRequest(method: string, path: string) {
   if (path === '/pg/chat/completions') return method === 'POST'
   if (!path.startsWith('/api/')) return false
   const route = path.slice(5)
+  if (method === 'GET' && route.startsWith('oauth/')) return validProvider(route.slice(6))
   switch (method) {
     case 'GET': return reads.has(route) || /^task\/[A-Za-z0-9_~-][A-Za-z0-9._~-]{0,190}\/artifacts$/.test(route)
     case 'POST': return posts.has(route) || /^token\/\d+\/key$/.test(route) ||

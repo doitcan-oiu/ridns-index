@@ -235,6 +235,10 @@ function sampleTasks(anchor: number): TaskEntry[] {
   })
 }
 
+async function noOAuth(): Promise<never> {
+  throw new Error(t('演示模式不支持第三方登录。', 'Third-party sign-in is unavailable in demo mode.'))
+}
+
 export function createDemo(): Gateway {
   const models = sampleModels()
   const anchor = now()
@@ -408,6 +412,8 @@ export function createDemo(): Gateway {
       }
     },
     async me() { return localStorage.getItem(session) ? account().user : null },
+    oauthState: noOAuth,
+    oauthLogin: noOAuth,
     async login(username, password) {
       if (username === 'demo') {
         if (password !== 'demo123456') throw new Error(t('请使用演示账号 demo 和密码 demo123456。', 'Use the demo account demo with password demo123456.'))

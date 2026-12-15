@@ -159,6 +159,14 @@ v1.0.0-rc.52 [启动时验证整个列表](https://github.com/QuantumNous/new-ap
 
 生产 Nginx 保留浏览器的真实 `Origin`，由 [New API 校验续期和退出请求](https://github.com/QuantumNous/new-api/blob/v1.0.0-rc.52/middleware/auth_origin.go)。本机 Vite 只监听回环地址，核对请求的主机、端口和来源后，仅对续期及退出使用上游来源。保留 `Secure`、`HttpOnly` 和 `SameSite`。若浏览器拒收本机 HTTP 的安全 Cookie，请使用同源 HTTPS 测试站。
 
+### 第三方登录
+
+`/login` 复用 [New API 的公开站点配置](https://github.com/QuantumNous/new-api/blob/v1.0.0-rc.52/controller/misc.go) `GET /api/status`，按启用状态和可用参数显示 GitHub、Discord、LINUX DO、OIDC、Telegram 和自定义 OAuth 登录按钮。调整后刷新页面即可，门户无需保存客户端密钥。
+
+点击按钮后，门户通过 `POST /api/oauth/state` 发起登录，授权完成后在原标签页的 `/oauth/<provider>` 校验登录状态，再由 `GET /api/oauth/<provider>` 向 New API 换取会话。登录成功后返回之前访问的控制台页面。
+
+例如门户为 `https://ridns.com`，上游为 `https://api.ridns.com`，则 LINUX DO 的浏览器回调应回到 `https://ridns.com/oauth/linuxdo`。请让 [OAuth 回调](https://github.com/QuantumNous/new-api/blob/v1.0.0-rc.52/web/src/lib/oauth.ts) 和登录页使用相同的协议、域名及端口。若服务端也指定了回调地址，需与第三方登记的地址一致。外层代理和 CDN 应保留回调参数，避免缓存响应或在访问日志中记录授权码和登录状态。
+
 ### 部署后检查
 
 - 刷新 `/models` 和 `/console/keys`，核对页面路由和登录跳转。浏览器网络面板中的 `/api/status` 和 `/api/pricing` 应使用门户域名，响应为 JSON。若得到 HTML，检查是否匹配了静态页面回退。

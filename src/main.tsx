@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, lazy, Suspense, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BrowserRouter, Link, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { BrowserRouter, Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { ArrowUpRight, Check, House, LoaderCircle, Menu, Monitor, PanelLeft, X } from 'lucide-react'
 import { api, isDemo, RateLimitError } from './api'
+import { consumeOAuth, type OAuthReturn } from './oauth'
 import { AppContext, useApp } from './app-context'
 import { Brand } from './Brand'
 import { AccountMenu } from './AccountMenu'
@@ -192,6 +193,21 @@ function SessionLimit({ error, retry }: { error: RateLimitError; retry: () => vo
 function App() {
   const { lang, t } = useI18n()
   const { pathname, hash, search, key } = useLocation()
+  const navigate = useNavigate()
+  const [oauth, setOAuth] = useState<OAuthReturn>()
+  // Strip one-time credentials before the asynchronous session and site checks.
+  useEffect(() => {
+    const match = /^\/oauth\/([^/]+)\/?$/.exec(pathname)
+    if (!match) {
+      if (pathname !== '/login') setOAuth(undefined)
+      return
+    }
+    let result: OAuthReturn
+    try { result = consumeOAuth(window.sessionStorage, match[1], new URLSearchParams(search)) }
+    catch { result = { error: 'expired', next: '/console' } }
+    setOAuth(result)
+    navigate('/login' + (result.next === '/console' ? '' : '?next=' + encodeURIComponent(result.next)), { replace: true })
+  }, [pathname, search, navigate])
   const home = pathname === '/'
   const homeKey = home ? key : undefined
   const consoleRoute = pathname === '/console' || pathname.startsWith('/console/')
@@ -304,7 +320,10 @@ function App() {
           <Route path="/docs" element={<Docs />} />
           <Route path="/playground" element={<Navigate to={'/console/chat' + search} replace />} />
           <Route path="/console/*" element={sessionPage ?? (user ? <Console key={user.id} collapsed={collapsed} renderHeader={tools => <Header workspace={workspace}>{tools}</Header>} /> : <Navigate to={'/login?next=' + encodeURIComponent(pathname + search)} replace />)} />
-          {['login','register'].map(path => <Route key={path} path={'/' + path} element={sessionPage ?? (user ? <Navigate to="/console" replace /> : <Auth key={path}/>)} />)}
+          <Route path="/oauth/:provider" element={<Pending />} />
+          <Route path="/login" element={sessionPage ?? (user ? <Navigate to="/console" replace /> :
+            <Auth key="login" oauth={oauth} onConsumed={() => setOAuth(undefined)}/>)} />
+          <Route path="/register" element={sessionPage ?? (user ? <Navigate to="/console" replace /> : <Auth key="register"/>)} />
           <Route path="*" element={<div className="mx-auto mt-36 max-w-sm text-center"><h1 className="mb-6 text-2xl">{t('这个页面不存在', 'Page not found')}</h1><Link className="ui-primary" to="/">{t('返回首页', 'Back to home')}</Link></div>}/>
         </Routes>
       </Suspense>

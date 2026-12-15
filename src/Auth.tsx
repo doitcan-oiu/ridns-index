@@ -1,9 +1,11 @@
 import { startTransition, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, ArrowRight, CircleAlert, Eye, EyeOff, LoaderCircle, ShieldCheck } from 'lucide-react'
+import { ArrowLeft, ArrowRight, CircleAlert, Eye, EyeOff, Github, KeyRound, LoaderCircle, MessagesSquare, Send, ShieldCheck } from 'lucide-react'
 import { api, isDemo } from './api'
 import { useApp } from './app-context'
 import { useI18n } from './i18n'
+import { authorizationUrl, consolePath, oauthProviders, rememberOAuth, type OAuthReturn, type Provider } from './oauth'
+import type { User } from './types'
 
 type Turnstile = {
   render: (container: HTMLElement, options: {
@@ -92,11 +94,17 @@ const input = 'ui-input h-11 w-full text-base placeholder:text-muted/70 sm:text-
 const label = 'mb-2 block text-sm font-medium'
 const textLink = 'font-medium text-fg underline decoration-muted/50 underline-offset-4 hover:decoration-brand'
 
-function consolePath(next: string | null) {
-  return next && /^\/console(?:\/[\w-]+)*\/?(?:\?[^#\\\s]*)?$/.test(next) ? next : '/console'
+function ProviderIcon({ slug }: { slug: string }) {
+  if (slug === 'linuxdo') return <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden>
+    <circle cx="10" cy="10" r="9" fill="white"/>
+    <path d="M2 7a8.54 8.54 0 0 1 16 0Z" fill="#151515"/>
+    <path d="M1.51 13a9 9 0 0 0 16.98 0Z" fill="#ffb003"/>
+  </svg>
+  const Icon = slug === 'github' ? Github : slug === 'discord' ? MessagesSquare : slug === 'telegram' ? Send : KeyRound
+  return <Icon size={17} aria-hidden/>
 }
 
-export default function Auth() {
+export default function Auth({ oauth, onConsumed }: { oauth?: OAuthReturn; onConsumed?: () => void }) {
   const { t } = useI18n()
   const { site, siteError, name, setUser, toast } = useApp()
   const location = useLocation()
@@ -117,7 +125,10 @@ export default function Auth() {
   const [twoFactor, setTwoFactor] = useState(false)
   const [code, setCode] = useState('')
   const [error, setError] = useState<string | [string, string]>('')
-  const [busy, setBusy] = useState<'email' | 'submit' | null>(null)
+  const [busy, setBusy] = useState<'email' | 'submit' | 'oauth' | 'return' | null>(null)
+  const [providerBusy, setProviderBusy] = useState('')
+  const [oauthError, setOAuthError] = useState<string | [string, string]>('')
+  const handled = useRef<OAuthReturn | undefined>(undefined)
   const [sentTo, setSentTo] = useState('')
   const [seconds, setSeconds] = useState(0)
   const [token, setToken] = useState('')
@@ -126,13 +137,76 @@ export default function Auth() {
   const verification = useRef<HTMLInputElement>(null)
   const verifyEmail = register && site.email_verification
   const challenge = !twoFactor && site.turnstile_check
-  const disabled = register ? (site.register_enabled === false || site.password_register === false) : site.password_login === false
+  const providers = register || twoFactor || siteError || isDemo ? [] : oauthProviders(site)
+  const disabled = register ? (site.register_enabled === false || site.password_register === false) : !twoFactor && site.password_login === false
   const blocked = siteError || (disabled ? register
     ? t('本站暂未开放账号注册。', 'Registration is currently closed.')
     : t('本站暂未开放密码登录。', 'Password sign-in is currently unavailable.') : '') ||
     (challenge && !site.turnstile_site_key
       ? t('站点尚未配置人机验证密钥，请联系管理员。', 'Verification is unavailable. Please contact the site administrator.') : '')
   const pending = busy !== null || !!(challenge && !token)
+
+  function signedIn(result: User | '2fa') {
+    if (result === '2fa') {
+      setPassword('')
+      setShowPassword(false)
+      setCode('')
+      setTwoFactor(true)
+      return
+    }
+    startTransition(() => {
+      setUser(result)
+      navigate(next, { replace: true })
+    })
+  }
+
+  useEffect(() => {
+    if (!oauth || handled.current === oauth) return
+    handled.current = oauth
+    onConsumed?.()
+    if ('error' in oauth) {
+      setOAuthError(oauth.error === 'cancelled'
+        ? ['授权未完成，请重新登录。', 'Authorization was cancelled. Please sign in again.']
+        : ['登录验证已失效，请在原浏览器中重新登录。', 'Sign-in expired. Try again in the original browser.'])
+      return
+    }
+    if (!providers.some(p => p.slug === oauth.slug)) {
+      setOAuthError(['当前登录方式不可用，请选择其他方式。', 'This sign-in method is unavailable. Choose another one.'])
+      return
+    }
+    setBusy('return')
+    api.oauthLogin(oauth.slug, oauth.code, oauth.state).then(signedIn).catch(err => {
+      setOAuthError(err instanceof Error ? err.message : ['登录失败，请重试。', 'Sign-in failed. Please try again.'])
+    }).finally(() => setBusy(null))
+  }, [oauth])
+
+  useEffect(() => {
+    function restore(event: PageTransitionEvent) {
+      if (event.persisted) { setProviderBusy(''); setBusy(null) }
+    }
+    window.addEventListener('pageshow', restore)
+    return () => window.removeEventListener('pageshow', restore)
+  }, [])
+
+  async function startOAuth(provider: Provider) {
+    if (busy) return
+    setBusy('oauth')
+    setProviderBusy(provider.slug)
+    setError('')
+    setOAuthError('')
+    try {
+      const state = await api.oauthState(provider.slug, referral)
+      const url = authorizationUrl(provider, state, window.location.origin)
+      if (!url) throw new Error(t('授权地址或回调域名不匹配，请联系管理员。', 'Check the authorization and callback URLs with the site administrator.'))
+      try { rememberOAuth(window.sessionStorage, provider.slug, state, next) }
+      catch { throw new Error(t('请允许本网站使用会话存储后重试。', 'Allow session storage for this site and try again.')) }
+      window.location.assign(url)
+    } catch (err) {
+      setOAuthError(err instanceof Error ? err.message : ['无法发起授权，请重试。', 'Could not start authorization. Please try again.'])
+      setBusy(null)
+      setProviderBusy('')
+    }
+  }
 
   useEffect(() => {
     if (!seconds) return
@@ -174,6 +248,7 @@ export default function Auth() {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (pending || blocked) return
+    setOAuthError('')
     if (!twoFactor && !username.trim()) return setError(register
       ? ['请输入用户名。', 'Enter a username.']
       : ['请输入用户名或邮箱。', 'Enter your username or email.'])
@@ -198,17 +273,7 @@ export default function Auth() {
       const result = twoFactor
         ? await api.twoFactor(code.trim())
         : await api.login(username.trim(), password, token || undefined)
-      if (result === '2fa') {
-        setPassword('')
-        setShowPassword(false)
-        setCode('')
-        setTwoFactor(true)
-        return
-      }
-      startTransition(() => {
-        setUser(result)
-        navigate(next, { replace: true })
-      })
+      signedIn(result)
     } catch (err) {
       setError(err instanceof Error ? err.message : ['请求未完成，请稍后重试。', 'Request failed. Try again later.'])
     } finally {
@@ -220,6 +285,9 @@ export default function Auth() {
   const title = twoFactor ? t('双重验证', 'Two-factor authentication')
     : register ? t('创建账号', 'Create an account') : t('登录 ', 'Sign in to ') + name
   const action = twoFactor ? t('验证并登录', 'Verify and sign in') : register ? t('注册', 'Sign up') : t('登录', 'Sign in')
+  if (oauth || busy === 'return') return <main role="status" className="flex min-h-[60svh] items-center justify-center gap-2 text-muted">
+    <LoaderCircle className="animate-spin" size={16}/>{t('正在完成登录…', 'Completing sign-in…')}
+  </main>
   return <main className="relative isolate flex min-h-[calc(100svh-4rem)] items-center justify-center overflow-hidden px-5 py-10 sm:py-16">
     <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-80 opacity-[0.14] [background-image:radial-gradient(var(--color-muted)_0.7px,transparent_0.8px)] [background-size:16px_16px] [mask-image:radial-gradient(ellipse_at_top,black,transparent_72%)]" />
     <section className="w-full max-w-[360px] sm:mb-12" aria-labelledby="auth-title">
@@ -230,10 +298,14 @@ export default function Auth() {
         <h1 id="auth-title" className="text-2xl font-semibold tracking-tight text-balance">{title}</h1>
         {twoFactor && <p className="mt-2 text-sm leading-6 text-muted">{t('输入身份验证器中的动态验证码或备用恢复码。', 'Enter the code from your authenticator app or a recovery code.')}</p>}
       </header>
-      {blocked ? <div role="alert" className="space-y-4 text-center text-muted">
+      {oauthError && <p role="alert" className="mb-5 flex gap-2 bg-red-500/8 p-3 text-sm leading-5 break-words text-red-300">
+        <CircleAlert size={16} className="mt-0.5 shrink-0" />{typeof oauthError === 'string' ? oauthError : t(...oauthError)}
+      </p>}
+      {blocked && !(disabled && providers.length) && <div role="alert" className="space-y-4 text-center text-muted">
         <p>{blocked}</p>
         {siteError && <button type="button" className="ui-button text-fg" onClick={() => window.location.reload()}>{t('重新加载', 'Reload')}</button>}
-      </div> : <form onSubmit={submit} noValidate className="space-y-5">
+      </div>}
+      {!blocked && <form onSubmit={submit} noValidate className="space-y-5">
         {twoFactor ? <div>
           <label className={label} htmlFor="factor-code">{t('验证码或恢复码', 'Verification or recovery code')}</label>
           <input id="factor-code" name="code" autoFocus autoComplete="one-time-code" autoCapitalize="none" spellCheck={false}
@@ -296,6 +368,19 @@ export default function Auth() {
           {action}{busy === 'submit' ? <LoaderCircle className="animate-spin" size={16} /> : <ArrowRight size={16} />}
         </button>
       </form>}
+      {providers.length > 0 && <div role="group" aria-label={t('第三方登录', 'Other sign-in methods')}>
+        {!blocked && <div className="my-5 flex items-center gap-3 text-xs text-muted">
+          <hr className="flex-1"/>{t('或', 'or')}<hr className="flex-1"/>
+        </div>}
+        <div className="grid gap-2.5">
+          {providers.map(provider => <button key={provider.slug} type="button" className="ui-button min-h-11 w-full"
+            disabled={!!busy} onClick={() => startOAuth(provider)}>
+            <span className="shrink-0">{providerBusy === provider.slug ? <LoaderCircle className="animate-spin" size={17}/> :
+              <ProviderIcon slug={provider.slug}/>}</span>
+            <span className="min-w-0 break-words">{t('使用 ' + provider.name + ' 登录', 'Continue with ' + provider.name)}</span>
+          </button>)}
+        </div>
+      </div>}
       <div className="mt-7 text-center text-sm text-muted">
         {twoFactor ? <button type="button" className="inline-flex items-center gap-1 hover:text-fg" disabled={!!busy}
           onClick={() => { setCode(''); setError(''); setTwoFactor(false) }}><ArrowLeft size={15} /> {t('返回登录', 'Back to sign in')}</button> :
