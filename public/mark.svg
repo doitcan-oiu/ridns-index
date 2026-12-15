@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36" fill="none">
+  <defs><linearGradient id="rim" x1="3" y1="3" x2="26" y2="31" gradientUnits="userSpaceOnUse"><stop stop-color="#ffddb9"/><stop offset="1" stop-color="#ff5a17"/></linearGradient></defs>
+  <circle cx="18" cy="18" r="13" stroke="url(#rim)" stroke-width="2.8"/>
+  <ellipse cx="18" cy="18" rx="17.4" ry="5.9" transform="rotate(-30 18 18)" stroke="#ff8849" stroke-width="1.6"/>
+  <circle cx="18" cy="18" r="5" fill="#ff6927"/>
+</svg>

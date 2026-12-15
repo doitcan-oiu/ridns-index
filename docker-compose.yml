@@ -1,0 +1,42 @@
+services:
+  portal:
+    build:
+      context: .
+      target: portal
+    # 可直接改这里的值。修改后执行 docker compose up -d，无需重建镜像。
+    # 保留 ${变量:-默认值} 写法时，也可以通过 .env 或宿主机环境变量覆盖。
+    environment:
+      # New API 反代上游，只填协议、域名和可选端口，不带 /api 或 /v1。
+      NEW_API_ORIGIN: "${NEW_API_ORIGIN:-https://api.ridns.com}"
+      # 对外 SDK 地址，留空跟随上游，页面自动补 /v1。内网反代时请填公开地址。
+      SDK_ORIGIN: "${SDK_ORIGIN:-}"
+      # 用户访问门户的公开地址。
+      PORTAL_ORIGIN: "${PORTAL_ORIGIN:-https://ridns.com}"
+      # 站点名称，留空从 New API 获取。
+      VITE_SITE_NAME: "${VITE_SITE_NAME:-}"
+      # 仅信任会覆盖 X-Real-IP 的前置代理，留空则忽略转发头。
+      PORTAL_TRUSTED_PROXY: "${PORTAL_TRUSTED_PROXY:-}"
+    ports:
+      # 宿主机监听地址、宿主机端口、容器端口。
+      - "${PORTAL_BIND:-127.0.0.1}:${PORTAL_PORT:-8088}:8080"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+
+  # Optional, run once with "docker compose run --rm --build sqlite-init".
+  # The web server never mounts the database.
+  sqlite-init:
+    profiles: ["tools"]
+    build:
+      context: .
+      target: sqlite-init
+    network_mode: none
+    volumes:
+      - portal-data:/data
+
+volumes:
+  portal-data:

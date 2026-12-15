@@ -1,0 +1,120 @@
+@layer components {
+  .ml-side {
+    position: sticky;
+    top: 64px;
+    height: calc(100dvh - 64px);
+    width: 17.5rem;
+    flex-shrink: 0;
+    background: var(--color-panel);
+    border-right: 1px solid var(--color-line);
+  }
+  .mc-filters {
+    height: 100%;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-line) transparent;
+    scroll-padding-top: 6.6rem;
+    font-size: .8125rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .mc-filters svg, .mc-applied svg { flex: none; }
+  .mc-top { position: sticky; top: 0; z-index: 1; padding: 1.1rem 1rem .8rem; background: var(--color-panel); }
+  .mc-heading, .mc-heading button, .mc-search, .mc-search button, .mc-name, .mc-expand, .mc-applied,
+  .mc-applied button, .ml-group-cell, .ml-mobile-filter { display: flex; align-items: center; }
+  .mc-heading { gap: .55rem; min-height: 1.875rem; }
+  .mc-heading h2 { margin-right: auto; font-size: .98rem; font-weight: 600; }
+  .mc-heading > svg { color: var(--color-brand); }
+  .mc-heading button { gap: .3rem; color: var(--color-muted); font-size: .75rem; padding-block: .25rem; }
+  .mc-search {
+    gap: .5rem;
+    height: 2.125rem;
+    margin-top: .85rem;
+    padding-inline: .65rem;
+    color: var(--color-muted);
+    background: var(--color-bg);
+    border: 1px solid var(--color-line);
+  }
+  .mc-search:focus-within { border-color: var(--color-brand); }
+  .mc-search input { min-width: 0; flex: 1; height: 100%; font-size: .8125rem; color: var(--color-fg); outline: none; }
+  .mc-search input::placeholder { color: var(--color-muted); }
+  .mc-search input::-webkit-search-cancel-button { display: none; }
+  .mc-search button { padding: .3rem; margin-inline-end: -.3rem; }
+  .mc-groups { padding: 0 .5rem .85rem; }
+  .mc-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 3.3rem 2.6rem;
+    column-gap: .3rem;
+    width: 100%;
+    align-items: center;
+    text-align: left;
+    min-height: 2.25rem;
+    padding: .45rem .65rem;
+  }
+  .mc-row > span:not(:first-child) { color: var(--color-muted); text-align: right; font-size: .75rem; }
+  .mc-labels { min-height: 1.85rem; padding-block: .25rem; margin-bottom: .2rem; }
+  .mc-labels > span, .mc-labels > span:not(:first-child) { color: #9497a3; font-size: .7rem; }
+  .mc-choice, .mc-all { position: relative; color: #d5d6db; cursor: pointer; }
+  .mc-choice:has(input:focus-visible) { outline: 1px solid var(--color-brand); outline-offset: -1px; }
+  .mc-heading button:hover, .mc-search button:hover, .mc-choice:hover, .mc-expand:hover { color: white; }
+  .mc-row:not(.mc-labels):hover { background: var(--color-subtle); }
+  .mc-row:is([aria-pressed=true],[data-checked=true]) {
+    color: #ff9d69;
+    background: #ff824512;
+    box-shadow: inset 2px 0 var(--color-brand);
+  }
+  .mc-row:is([aria-pressed=true],[data-checked=true]) > span { color: inherit; }
+  .mc-all { margin-bottom: .25rem; font-weight: 520; }
+  .mc-name { gap: .55rem; min-width: 0; overflow-wrap: anywhere; }
+  .mc-name > span:last-child { min-width: 0; }
+  .mc-check {
+    width: 14px;
+    height: 14px;
+    flex: none;
+    display: inline-grid;
+    place-items: center;
+    border: 1px solid #484b55;
+    background: var(--color-bg);
+  }
+  .mc-choice:hover .mc-check { border-color: var(--color-muted); }
+  .mc-choice[data-checked=true] .mc-check { background: var(--color-brand); border-color: var(--color-brand); color: var(--color-bg); }
+  .mc-empty { padding: 1.25rem .5rem; text-align: center; color: var(--color-muted); }
+  .mc-more { border-top: 1px solid var(--color-line); }
+  .mc-expand { gap: .55rem; padding: 1rem 1.1rem; width: 100%; color: #d5d6db; font-weight: 520; }
+  .mc-expand > span, .ml-mobile-filter span { color: var(--color-brand); font-size: .75rem; }
+  .mc-expand > svg:last-child { margin-left: auto; color: var(--color-muted); }
+  .mc-expand[aria-expanded=true] > svg:last-child { transform: rotate(180deg); }
+  .mc-fields { padding: .25rem 1.1rem 2rem; }
+  .mc-fields fieldset + fieldset { margin-top: 1.15rem; }
+  .mc-fields legend { font-size: .75rem; margin-bottom: .5rem; color: var(--color-muted); }
+  .mc-fields .mc-name { min-height: 1.875rem; }
+  .mc-modes { display: grid; gap: 0 .75rem; grid-template-columns: 1fr 1fr; }
+  .mc-fields input[type="range"] { width: 100%; height: 1rem; accent-color: var(--color-brand); }
+  .mc-price + .mc-price { margin-top: .6rem; }
+  .mc-price label, .mc-price label > span { display: flex; align-items: center; gap: .35rem; }
+  .mc-price label { justify-content: space-between; margin-bottom: .25rem; }
+  .mc-price input[type="number"] {
+    border: 1px solid var(--color-line);
+    background: var(--color-bg);
+    padding: .2rem .45rem;
+    width: 5.5rem;
+    text-align: right;
+    appearance: textfield;
+  }
+  .mc-price input::-webkit-inner-spin-button { appearance: none; }
+  .ml-mobile-filter { flex: none; gap: .35rem; font-size: .8125rem; height: 2rem; padding: 0 .55rem; border: 1px solid var(--color-line); }
+  .mc-applied { flex-wrap: wrap; gap: .45rem; margin: -.15rem 0 .9rem; }
+  .mc-applied button { min-width: 0; gap: .5rem; padding: .25rem .55rem; border: 1px solid var(--color-line); background: var(--color-panel); font-size: .75rem; overflow-wrap: anywhere; }
+  .mc-applied .mc-clear { color: var(--color-muted); background: transparent; border-color: transparent; }
+  .mc-applied button:hover { color: var(--color-brand); }
+  .ml-group-cell { gap: .3rem .45rem; flex-wrap: wrap; max-width: 14rem; padding-block: .15rem; }
+  .ml-data .ml-group-cell { width: clamp(8rem, 11vw, 14rem); }
+  .ml-group-cell button { color: #c3c5cd; text-align: left; font-size: .795rem; white-space: normal; overflow-wrap: anywhere; }
+  .ml-group-cell button:hover { color: var(--color-brand); }
+  .ml-group-cell .mc-count { font-size: .7rem; background: var(--color-subtle); padding: .1rem .3rem; color: var(--color-muted); }
+  @media (max-width: 64rem) {
+    .mc-row { min-height: 2.55rem; }
+    .mc-fields .mc-name { min-height: 2.25rem; }
+  }
+}

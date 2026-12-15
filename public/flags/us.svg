@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="11" viewBox="0 0 247 130" preserveAspectRatio="none">
+  <rect width="247" height="130" fill="#fff"/>
+  <path stroke="#b22234" stroke-width="10" d="M0 5H247M0 25H247M0 45H247M0 65H247M0 85H247M0 105H247M0 125H247"/>
+  <rect width="98.8" height="70" fill="#3c3b6e"/>
+  <defs>
+    <path id="us-star" fill="#fff" d="M0,-4 .898,-1.236 3.804,-1.236 1.453,.472 2.351,3.236 0,1.528 -2.351,3.236 -1.453,.472 -3.804,-1.236 -.898,-1.236Z"/>
+    <g id="us-five">
+      <use href="#us-star"/>
+      <use href="#us-star" x="16.467"/>
+      <use href="#us-star" x="32.933"/>
+      <use href="#us-star" x="49.4"/>
+      <use href="#us-star" x="65.867"/>
+    </g>
+    <g id="us-six">
+      <use href="#us-five"/>
+      <use href="#us-star" x="82.333"/>
+    </g>
+    <g id="us-pair">
+      <use href="#us-six" x="8.233"/>
+      <use href="#us-five" x="16.467" y="7"/>
+    </g>
+  </defs>
+  <use href="#us-pair" y="7"/>
+  <use href="#us-pair" y="21"/>
+  <use href="#us-pair" y="35"/>
+  <use href="#us-pair" y="49"/>
+  <use href="#us-six" x="8.233" y="63"/>
+</svg>

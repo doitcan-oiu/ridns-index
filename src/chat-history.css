@@ -1,0 +1,46 @@
+.is-collapsed .cs-nav .cs-history { display: none; }
+.cs-nav .cs-history {
+  display: flex; flex-direction: column; flex-shrink: 1; min-height: 144px;
+  margin-top: 12px; border-top: 1px solid var(--color-line); font-size: 13px;
+}
+.cs-history-head { flex: none; padding-bottom: 8px; background: var(--cs-nav-bg); }
+.cs-history-search {
+  display: flex; align-items: center; gap: 8px; min-height: 32px; margin: 4px 4px 0;
+  padding: 0 8px; color: var(--color-muted); background: var(--cs-base); border: 1px solid var(--color-line);
+}
+.cs-history-search:focus-within { border-color: var(--color-brand); }
+.cs-history-search input { min-width: 0; flex: 1; outline: none; font-size: 12px; color: var(--color-fg); }
+.cs-history-search input::placeholder { color: var(--color-muted); }
+.cs-history button {
+  display: flex; align-items: center; justify-content: center; flex: none; min-width: 30px; min-height: 32px;
+  color: var(--color-muted);
+}
+.cs-history button:focus-visible { outline-offset: -2px; }
+.cs-history button:enabled:hover { color: var(--color-fg); }
+.cs-history-search button { margin-right: -8px; min-height: 30px; }
+.cs-history p { padding: 12px 8px; text-align: center; color: var(--color-muted); font-size: 12px; }
+.cs-history ul { overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--cs-selected) transparent; }
+.cs-history li { display: flex; align-items: center; }
+.cs-history li:hover { background: var(--cs-tint); }
+.cs-history li:has([aria-current=true]) { background: var(--cs-selected); }
+.cs-history .cs-history-item {
+  min-width: 0; flex: 1; justify-content: flex-start; gap: 9px;
+  padding-left: 9px; color: #d4d8e0; text-align: left;
+}
+.cs-history-item svg { flex: none; color: var(--color-muted); }
+.cs-history-item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cs-history .cs-history-item[aria-current=true] { color: var(--color-fg); font-weight: 550; }
+.cs-history .cs-history-confirm { color: #fb8079; padding-left: 4px; font-size: 12px; }
+.cs-history .cs-history-delete:enabled:hover { color: #fb8079; }
+@media (hover: hover) {
+  .cs-history li:not(:hover, :focus-within, :has([aria-current=true])) .cs-history-delete { opacity: 0; }
+}
+@media (max-height: 670px), (max-width: 1023px) {
+  .cs-nav .cs-history { flex-shrink: 0; min-height: 0; }
+  .cs-history-head { position: sticky; top: 0; z-index: 1; }
+}
+@media (pointer: coarse) {
+  .cs-history-search input { font-size: 16px; }
+  .cs-history-search input::placeholder { font-size: 13px; }
+  .cs-history button { min-width: 36px; min-height: 36px; }
+}

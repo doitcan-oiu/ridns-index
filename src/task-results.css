@@ -1,0 +1,30 @@
+.task-results { padding-bottom: 16px; border-bottom: 1px solid var(--color-line); }
+.task-results :is(.tr-heading, .tr-heading > div, .tr-file, .tr-file span, button, .tr-file a, p) {
+  display: flex; align-items: center; gap: 6px;
+}
+.task-results .tr-heading { justify-content: space-between; margin-bottom: 10px; }
+.task-results .tr-heading h3 { margin: 0; }
+.task-results .tr-heading span { font: 12px var(--font-mono); color: var(--color-muted); }
+.task-results .tr-stage {
+  display: grid; place-items: center; min-height: 120px; background: #08090c;
+  border: 1px solid var(--color-line); color: var(--color-muted);
+}
+.tr-stage :is(video, img) { display: block; max-height: min(43dvh, 440px); width: 100%; object-fit: contain; }
+.tr-stage img { cursor: zoom-in; }
+.tr-stage audio { width: min(90%, 540px); }
+.tr-stage [role=status] { display: flex; align-items: center; flex-wrap: wrap; justify-content: center; gap: 10px; padding: 15px; }
+.task-results .tr-file { margin-top: 10px; gap: 8px; flex-wrap: wrap; font-size: 12px; }
+.task-results .tr-file span { flex: 1; color: var(--color-muted); }
+.tr-file svg { flex: none; }
+.task-results :is(button, .tr-file a) {
+  padding: 0 9px; height: 29px; border: 1px solid var(--color-line); color: var(--color-fg); font-size: 12px;
+}
+.task-results .tr-heading button { padding: 0 6px; }
+.task-results :is(button:enabled, .tr-file a):hover { background: var(--cs-inset); }
+.task-results button:disabled { opacity: .46; }
+.task-results p { color: var(--color-muted); flex-wrap: wrap; }
+.task-results .tr-file + p { margin-top: 10px; }
+@media (max-width: 540px) {
+  .task-results .tr-file span { flex-basis: 100%; }
+  .task-results .tr-stage { min-height: 96px; }
+}

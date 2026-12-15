@@ -1,0 +1,36 @@
+# 在 http 块内加载，替换门户及 API 域名、证书、系统 CA 文件和静态资源目录。
+# 将 portal-api-map.inc 和 portal-server.inc 一起复制到 /etc/nginx/ridns/。
+include /etc/nginx/ridns/portal-api-map.inc;
+
+upstream ridns_new_api {
+    server api.ridns.com:443;
+}
+
+server {
+    listen 80;
+    server_name ridns.com;
+    return 308 https://ridns.com$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    server_name ridns.com;
+    ssl_certificate     /etc/letsencrypt/live/ridns.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/ridns.com/privkey.pem;
+
+    root /srv/www/ridns;
+    index index.html;
+
+    # 前置 CDN 时，仅信任实际上一跳的出口网段，使用它覆盖写入的客户端 IP 头。
+    # 用真实网段和头名替换下列示例，并在 CDN 禁用 /api/、/pg/ 的缓存及流式缓冲。
+    # set_real_ip_from 192.0.2.0/24;
+    # real_ip_header CF-Connecting-IP;
+    # New API 的入口也须仅从受信任的门户代理还原 IP，避免所有用户共用限额。
+    set $ridns_origin https://ridns_new_api;
+    proxy_set_header X-Forwarded-Proto https;
+    proxy_set_header X-Forwarded-Host ridns.com;
+    proxy_set_header Host api.ridns.com;
+    proxy_ssl_name api.ridns.com;
+    proxy_cookie_domain api.ridns.com ridns.com;
+    include /etc/nginx/ridns/portal-server.inc;
+}

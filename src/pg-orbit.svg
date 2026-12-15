@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="310" height="162" viewBox="0 0 310 162" fill="none">
+  <defs>
+    <radialGradient id="umbra" cx=".31" cy=".24" r=".78">
+      <stop stop-color="#303443"/><stop offset=".48" stop-color="#141721"/><stop offset=".78" stop-color="#09090e"/><stop offset=".94" stop-color="#281912"/><stop offset="1" stop-color="#f36f29"/>
+    </radialGradient>
+    <linearGradient id="rim" x1="187" y1="119" x2="121" y2="43" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#fff1cb"/><stop offset=".17" stop-color="#ff793a"/><stop offset=".4" stop-color="#742c16"/><stop offset=".57" stop-color="#22222e"/><stop offset=".93" stop-color="#acb1c8"/><stop offset="1" stop-color="#ffffff"/>
+    </linearGradient>
+    <linearGradient id="ring" x1="52" y1="80" x2="254" y2="79" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#833417"/><stop offset=".2" stop-color="#ff7436"/><stop offset=".45" stop-color="#ffddb7"/><stop offset=".55" stop-color="#fff6eb"/><stop offset=".8" stop-color="#ff8a43"/><stop offset="1" stop-color="#8b381d"/>
+    </linearGradient>
+    <filter id="bloom" x="-50%" y="-130%" width="200%" height="360%"><feGaussianBlur stdDeviation="4"/></filter>
+    <filter id="haze" x="-75%" y="-100%" width="250%" height="300%"><feGaussianBlur stdDeviation="12"/></filter>
+    <path id="front" d="M53 81a102 18 0 0 0 204 0" />
+    <path id="arc" d="M126 121A49 49 0 0 0 204 80"/>
+  </defs>
+  <g fill="#abb3c6">
+    <circle cx="74" cy="36" r="1"/><circle cx="55" cy="70" r="1.2"/><circle cx="103" cy="18" r=".7"/>
+    <circle cx="257" cy="99" r=".9"/><circle cx="188" cy="15" r="1"/><circle cx="95" cy="141" r="1"/>
+    <circle cx="123" cy="126" r=".7"/><circle cx="226" cy="68" r="1"/><circle cx="261" cy="53" r=".7"/>
+  </g>
+  <path fill="#ffd6ac" d="M88 51q0 6 6 6-6 0-6 6 0-6-6-6 6 0 6-6M232 109q0 4 4 4-4 0-4 4 0-4-4-4 4 0 4-4"/>
+  <g transform="rotate(-19 155 81)">
+    <ellipse cx="155" cy="81" rx="120" ry="24" stroke="#ee9169" stroke-opacity=".23" stroke-width=".6"/>
+    <ellipse cx="155" cy="81" rx="102" ry="18" stroke="#ff824a" stroke-opacity=".65"/>
+    <circle cx="52" cy="93" r="2.8" fill="#ff9e59"/>
+    <circle cx="245" cy="65" r="3" fill="#ffb578"/>
+    <circle cx="245" cy="65" r="5" fill="#f70" filter="url(#bloom)"/>
+  </g>
+  <use href="#arc" stroke="#ff4900" stroke-width="18" filter="url(#haze)"/>
+  <use href="#arc" stroke="#ff7815" stroke-width="7" filter="url(#bloom)"/>
+  <circle cx="155" cy="81" r="49" fill="url(#umbra)" stroke="url(#rim)" stroke-width="1.5"/>
+  <g transform="rotate(-19 155 81)">
+    <use href="#front" stroke="#ff4d00" stroke-width="9" filter="url(#bloom)" opacity=".6"/>
+    <use href="#front" stroke="url(#ring)" stroke-width="1.8"/>
+    <use href="#front" transform="translate(0 3)" stroke="url(#ring)" stroke-opacity=".52" stroke-width=".65"/>
+    <use href="#front" transform="translate(0 -2)" stroke="url(#ring)" stroke-opacity=".4" stroke-width=".55"/>
+  </g>
+</svg>

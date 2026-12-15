@@ -1,0 +1,182 @@
+.cs-key-create {
+  --dialog-height: 90dvh;
+  max-width: 838px;
+  max-height: var(--dialog-height);
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.cs-key-create form {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(var(--dialog-height) - 2px);
+  padding: 20px 24px;
+}
+.cs-key-create form > :not(.kg), .kg > :not(.kg-table) { flex: none; }
+.cs-key-create .cs-key-actions {
+  border-top: 1px solid var(--color-line);
+  padding-top: 16px;
+  gap: 10px;
+}
+.cs-key-create .cs-key-actions p { max-width: 420px; }
+
+.kg { display: flex; flex-direction: column; container-type: inline-size; }
+.kg-tools, .kg-search, .kg-search button { display: flex; align-items: center; }
+.kg-tools { gap: 12px; margin-bottom: 9px; }
+.kg-tools h3 { flex: none; font-size: 14px; }
+.kg-selected {
+  color: var(--cs-amber); font-size: 13px; line-height: 16px;
+  border-left: 1px solid var(--color-line); padding-left: 12px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.kg-search {
+  width: 232px; flex: none; height: 32px; margin-left: auto; gap: 7px; padding-inline: 10px;
+  border: 1px solid var(--color-line); background: var(--cs-chrome); color: var(--color-muted);
+}
+.kg-search:focus-within { border-color: var(--color-brand); }
+.kg-search input { flex: 1; min-width: 0; outline: none; font-size: 12px; color: var(--color-fg); }
+.kg-search input::placeholder { color: var(--color-muted); text-overflow: ellipsis; }
+.kg-search button { height: 100%; padding-inline: 6px; margin-right: -6px; }
+.kg-search button:hover { color: var(--color-fg); }
+
+.kg-table {
+  --head-height: 34px;
+  --models-column: 98px;
+  max-height: 350px;
+  overflow-y: auto;
+  border: 1px solid var(--color-line);
+  background: var(--cs-chrome);
+  scrollbar-width: thin;
+  scrollbar-color: #474b56 transparent;
+  scroll-padding-top: var(--head-height);
+}
+/* Keep the search field in place as the filtered results change. */
+.kg:has([data-many=true]) { min-height: 244px; }
+.kg-table[data-many=true] { height: 350px; }
+.kg-line {
+  display: grid;
+  grid-template-columns: minmax(0, 166px) minmax(0, 1fr) 74px 94px;
+  align-items: center;
+  gap: 14px;
+  padding-inline: 14px;
+  font-size: 13px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+.kg-head {
+  position: sticky; z-index: 3; top: 0;
+  height: var(--head-height); padding-right: calc(14px + var(--models-column));
+  background: var(--cs-inset);
+  color: var(--color-muted);
+  font-size: 12px;
+}
+.kg-head > :first-child { padding-left: 25px; }
+.kg-row {
+  cursor: pointer; min-height: 43px; padding-block: 9px;
+}
+.kg-item:hover { background: var(--cs-tint); }
+.kg-item:has(:checked) { background: #ff874e0e; }
+.kg-row:has(:focus-visible) { outline: 1px solid var(--color-brand); outline-offset: -1px; }
+.kg-name { position: relative; display: flex; align-items: center; gap: 10px; font-weight: 520; }
+.kg-name input {
+  appearance: none; cursor: pointer; outline: none;
+  flex: none; width: 15px; height: 15px;
+  border: 1px solid #575e6c; background: var(--cs-base);
+  scroll-margin-block: 18px;
+}
+.kg-name svg { position: absolute; left: 1.5px; pointer-events: none; color: #fff; visibility: hidden; }
+.kg-row:hover input { border-color: var(--color-muted); }
+.kg-name input:checked { background: var(--button-orange); border-color: var(--color-brand); }
+.kg-name input:checked + svg { visibility: visible; }
+.kg-desc { color: #adb3bf; font-size: 12px; line-height: 19px; }
+.kg-head .kg-desc { color: inherit; }
+.kg-ratio { text-align: right; padding-right: 8px; }
+.kg-row .kg-ratio { font: 12.5px/19px var(--font-mono); color: #e0e4eb; }
+.kg-row .cs-status { gap: 6px; }
+.cs-status[data-group=available], .cs-status[data-group=selectable] { color: var(--cs-positive); }
+.cs-status[data-group=maintenance], .cs-status[data-group=empty] { color: #efb665; }
+.cs-status[data-group=disabled], .cs-status[data-group=unavailable] { color: #fb8079; }
+.kg-table p { padding: 26px 12px; text-align: center; font-size: 13px; color: var(--color-muted); }
+.kg-note { margin-top: 7px; font-size: 12px; line-height: 18px; color: var(--color-muted); }
+.kg-note button { color: var(--cs-amber); }
+
+.kg-model-title {
+  position: absolute; right: 14px; width: calc(var(--models-column) - 14px);
+  text-align: right; padding-right: 18px;
+}
+.kg-item {
+  display: grid; position: relative;
+  grid-template-columns: minmax(0, 1fr) var(--models-column);
+  border-top: 1px solid var(--color-line);
+}
+.kg-view, .kg-collapse {
+  display: flex; align-items: center; justify-content: flex-end; gap: 4px;
+  color: #c6ccd8; font-size: 12px; font-weight: 500;
+}
+.kg-view { padding-right: 14px; }
+.kg-view svg, .kg-collapse svg { flex: none; }
+.kg-view[aria-expanded=true] svg { transform: rotate(180deg); }
+.kg-view:is(:hover, [aria-expanded=true]), .kg-collapse:hover { color: var(--cs-amber); }
+.kg-view:focus-visible, .kg-collapse:focus-visible { outline-offset: -2px; }
+.kg-models { border-top: 1px solid var(--color-line); background: var(--cs-base); }
+.kg-model-tools {
+  position: sticky; top: var(--head-height); z-index: 2;
+  display: flex; align-items: center; gap: 8px; padding: 7px 10px 7px 14px;
+  border-bottom: 1px solid var(--color-line); background: var(--cs-base);
+}
+.kg-model-tools strong {
+  min-width: 0; font-size: 13px; font-weight: 500; color: var(--color-muted);
+  text-overflow: ellipsis; white-space: nowrap; overflow: hidden;
+}
+.kg-collapse { width: 28px; height: 28px; flex: none; justify-content: center; }
+.kg-models ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 6px 0; }
+.kg-models li { display: flex; gap: 10px; align-items: center; padding: 9px 14px; font-size: 12px; }
+.kg-models li:nth-child(even) { border-left: 1px solid var(--color-line); }
+.kg-models li:hover { background: var(--cs-tint); }
+.kg-models li > :first-child { flex: none; }
+.kg-models code { overflow-wrap: anywhere; user-select: all; }
+.kg-models li > span:last-child { margin-left: auto; max-width: 36%; color: var(--color-muted); overflow-wrap: anywhere; }
+.kg-models .kg-warning { padding: 10px 14px 4px; text-align: left; font-size: 12px; color: #efb665; }
+
+@container (max-width: 669px) {
+  .kg-item { display: block; }
+  .kg-model-title { display: none; }
+  .kg-view { position: absolute; right: 0; bottom: 0; min-height: 36px; padding: 0 10px 0 4px; }
+  .kg-models ul { grid-template-columns: minmax(0, 1fr); }
+  .kg-models li:nth-child(even) { border-left: none; }
+  .kg-line { grid-template-columns: minmax(0, 1fr) 68px 92px; gap: 3px 10px; padding-inline: 10px; }
+  .kg-head .kg-desc { display: none; }
+  .kg-row .kg-desc { grid-column: 1 / -1; grid-row: 2; padding-left: 25px; padding-right: 94px; }
+  .kg-ratio { padding-right: 2px; }
+  .kg-search { width: 46%; }
+}
+@container (max-width: 424px) {
+  .kg-tools { flex-wrap: wrap; gap: 8px 10px; }
+  .kg-selected { max-width: calc(100% - 108px); padding-left: 10px; }
+  .kg-search { width: 100%; height: 35px; }
+  .kg-model-tools { padding: 5px 6px 5px 10px; gap: 4px; }
+  .kg-model-tools .kg-search { width: 60%; height: 32px; padding-inline: 6px; }
+  .kg-models li { padding-inline: 10px; }
+  .kg-view { padding-right: 8px; }
+  .kg-line { grid-template-columns: minmax(0,1fr) 66px 86px; column-gap: 6px; padding-inline: 8px; }
+  .kg-line:lang(zh) { grid-template-columns: minmax(0,1fr) 54px 68px; }
+  .kg-name { gap: 7px; }
+  .kg-head > :first-child, .kg-row .kg-desc { padding-left: 22px; }
+  .kg-row .cs-status { gap: 4px; }
+}
+@media (max-width: 480px) {
+  .kg:has([data-many=true]) { min-height: 276px; }
+}
+@media (max-width: 639px) {
+  .cs-key-create { width: calc(100% - 16px); --dialog-height: calc(100dvh - 20px); }
+  .cs-key-create form { padding: 14px; }
+  .cs-key-create .cs-key-actions { flex-wrap: wrap; padding-top: 12px; }
+  .cs-key-create .cs-key-actions p { min-width: 100%; }
+}
+@media (max-height: 650px) {
+  .cs-key-create form { gap: 8px; padding-block: 10px; }
+  .cs-key-create .cs-key-actions { gap: 6px; padding-top: 8px; }
+}
+@media (pointer: coarse) {
+  .kg-search input { font-size: 16px; }
+  .kg-search input::placeholder { font-size: 13px; }
+}

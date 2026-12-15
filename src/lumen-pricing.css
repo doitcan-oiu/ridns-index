@@ -1,0 +1,115 @@
+/* Lumen pricing section, adapted from the MIT template in licenses/Lumen.txt. */
+.lumen-pricing {
+  --lp-surface: #12151c;
+  --lp-line: rgb(160 172 196 / .12);
+  --lp-dim: rgb(244 245 247 / .65);
+  padding: clamp(110px, 13vw, 180px) 0;
+}
+.lp-header { text-align: center; }
+.lp-header .portal-label { justify-content: center; }
+.lp-header h2 { text-wrap: balance; }
+.lp-header em { font: italic 400 1.13em/1 var(--face); letter-spacing: -.03em; }
+.lp-switch {
+  position: relative;
+  display: inline-grid;
+  grid-template-columns: 1fr 1fr;
+  background: rgb(255 255 255 / .04);
+  margin-top: 28px;
+  padding: 4px;
+  border: 1px solid rgb(160 172 196 / .22);
+}
+.lp-switch::before {
+  position: absolute;
+  content: "";
+  inset: 4px auto 4px 4px;
+  width: calc(50% - 4px);
+  background: rgb(255 255 255 / .1);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .1);
+  transition: transform .45s cubic-bezier(.2,.8,.2,1);
+}
+.lp-switch[data-direction="output"]::before { transform: translateX(100%); }
+.lp-switch button { position: relative; padding: 10px 21px; color: var(--lp-dim); }
+.lp-switch button:hover, .lp-switch button[aria-pressed="true"] { color: white; }
+.lp-plans {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 16px;
+  margin: 56px auto 0;
+}
+.lp-plan {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding: clamp(22px, 2.5vw, 32px);
+  border: 1px solid var(--lp-line);
+  background: var(--lp-surface);
+  overflow-wrap: anywhere;
+}
+.lp-plan h3 { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 18px; letter-spacing: -.02em; font-weight: 500; }
+.lp-badge {
+  flex: none;
+  padding: 4px 10px;
+  font-size: 12px;
+  color: #1a0800;
+  background: linear-gradient(#ff9a5c, var(--glow));
+}
+.lp-plan .lp-model { margin: -12px 0 0; font-size: 14.5px; color: var(--lp-dim); }
+.lp-price { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
+.lp-price b {
+  font-size: clamp(42px, 4.25vw, 58px);
+  font-weight: 500;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.055em;
+  animation: lp-price-change .38s cubic-bezier(.2,.8,.2,1);
+}
+@keyframes lp-price-change { from { opacity: .3; transform: translateY(6px); } }
+.lp-price small { color: var(--lp-dim); font-size: 14px; white-space: nowrap; }
+.lp-plan ul {
+  display: grid;
+  gap: 12px;
+  padding-top: 22px;
+  border-top: 1px solid var(--lp-line);
+  color: rgb(244 245 247 / .8);
+  font-size: 14.5px;
+}
+.lp-plan li { display: flex; gap: 10px; align-items: start; }
+.lp-plan li svg { flex: none; margin-top: 3px; color: var(--lp-dim); }
+.lp-plan > a { margin-top: auto; width: 100%; }
+.lp-featured {
+  border-color: transparent;
+  background: linear-gradient(var(--lp-surface),var(--lp-surface)) padding-box,
+    linear-gradient(170deg,rgb(255 140 80/.85),rgb(255 106 43/.1) 45%,rgb(255 255 255/.06)) border-box;
+  box-shadow: 0 40px 100px -40px rgb(255 106 43 / .55);
+  translate: 0 -14px;
+}
+.lp-featured::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(80% 50% at 50% 0%,rgb(255 106 43/.14),transparent 70%);
+}
+.lp-featured li svg { color: #ff9a5c; }
+.lp-foot { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; justify-content: center; margin-top: 36px; text-align: center; }
+.lumen-pricing .lp-foot p { margin: 0; color: var(--lp-dim); font-size: 14px; }
+.lp-foot a { display: inline-flex; align-items: center; gap: 5px; color: #ffac7e; }
+.lp-foot a:hover, .lp-foot button:hover { color: white; }
+@media (max-width: 959px) {
+  .lp-plans { grid-template-columns: 1fr; margin-top: 38px; max-width: 560px; }
+  .lp-featured { translate: none; }
+}
+@media (max-width: 460px) {
+  .lp-header #lp-title { font-size: clamp(28px, 7.55vw, 35px); }
+  .lp-price b { font-size: clamp(36px, 11vw, 48px); }
+}
+
+.lp-price b.lp-long { font-size: clamp(26px, 2.7vw, 38px); }
+.lumen-pricing:lang(en) .lp-price b:not(.lp-long) { font-size: clamp(36px, 3.8vw, 54px); }
+.lumen-pricing:lang(en) .lp-plan h3 { flex-wrap: wrap; }
+.lumen-pricing:lang(en) .lp-plan li { line-height: 1.5; }
+@media (max-width:380px), (min-width:960px) and (max-width:1120px) {
+  .lumen-pricing:lang(en) .lp-price small { font-size: 12px; }
+  .lumen-pricing:lang(en) .lp-switch button { padding-inline: 15px; }
+}

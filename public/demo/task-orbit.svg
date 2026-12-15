@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1280" height="720" viewBox="0 0 768 432">
+  <title>Orbital sunrise</title>
+  <defs>
+    <radialGradient id="glow">
+      <stop stop-color="#fff8d7"/><stop offset=".12" stop-color="#ff8d3f"/>
+      <stop offset=".41" stop-color="#f3440b" stop-opacity=".42"/><stop offset="1" stop-color="#f3440b" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="planet" cx=".72" cy=".78" r=".75">
+      <stop stop-color="#06070d"/><stop offset=".72" stop-color="#0a0910"/>
+      <stop offset=".86" stop-color="#37131c"/><stop offset=".95" stop-color="#d83e0d"/><stop offset="1" stop-color="#ff944a"/>
+    </radialGradient>
+    <linearGradient id="rim" x1=".1" y1=".05" x2=".74" y2=".94">
+      <stop stop-color="#ffffd6"/><stop offset=".5" stop-color="#ff6e25"/><stop offset="1" stop-color="#652817"/>
+    </linearGradient>
+    <linearGradient id="ring">
+      <stop stop-color="#9b3823"/><stop offset=".42" stop-color="#ffeda7"/>
+      <stop offset=".68" stop-color="#ff8243"/><stop offset="1" stop-color="#c1461b"/>
+    </linearGradient>
+    <pattern id="stars" width="171" height="133" patternUnits="userSpaceOnUse">
+      <path d="M8 44h.1M26 121h.1M69 18h.1M38 83h.1M138 21h.1M127 99h.1M88 85h.1M91 66h.1M166 57h.1M122 62h.1" stroke="#9c969d" stroke-linecap="round" stroke-width=".85"/>
+    </pattern>
+    <g id="rings" stroke="url(#ring)" fill="none">
+      <ellipse rx="239" ry="54" opacity=".21" stroke-width="9"/>
+      <ellipse rx="246" ry="57" stroke-width="1.7"/>
+      <ellipse rx="266" ry="62" stroke-width=".85"/>
+      <ellipse rx="285" ry="66" opacity=".6" stroke-width=".7"/>
+      <ellipse rx="208" ry="48" opacity=".45" stroke-width=".8"/>
+    </g>
+    <clipPath id="front"><path d="M-300 0h600v100h-600z"/></clipPath>
+  </defs>
+  <path fill="#060710" d="M0 0h768v432H0z"/>
+  <path fill="url(#stars)" d="M0 0h768v432H0z"/>
+  <circle cx="322" cy="144" r="192" fill="url(#glow)"/>
+  <g transform="translate(384 216) rotate(-21)">
+    <use xlink:href="#rings"/>
+    <circle r="118" fill="url(#planet)" stroke="url(#rim)" stroke-width="1.5"/>
+    <use xlink:href="#rings" clip-path="url(#front)"/>
+    <circle cx="-165" cy="42.3" r="21" fill="url(#glow)"/>
+    <circle cx="-165" cy="42.3" r="3" fill="#fff6cd"/>
+    <circle cx="193" cy="-42.7" r="18" fill="url(#glow)"/>
+    <circle cx="193" cy="-42.7" r="2.6" fill="#fff6cd"/>
+  </g>
+</svg>
