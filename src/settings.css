@@ -1,6 +1,7 @@
 .settings-shell {
   --settings-pad: clamp(16px, 1.65vw, 26px);
-  min-width: 0; width: 100%; max-width: 1340px; margin-inline: auto; container-type: inline-size;
+  min-width: 0;
+  container-type: inline-size;
 }
 .settings-uid { color: var(--color-muted); font: 12px var(--font-mono); align-self: end; line-height: 30px; }
 .settings-tabs { display: flex; flex-wrap: wrap; gap: 0 24px; margin-block: 16px 24px; border-bottom: 1px solid var(--color-line); }
