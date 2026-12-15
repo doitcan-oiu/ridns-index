@@ -10,6 +10,7 @@ import Subscriptions from './WalletSubscriptions'
 import ConsoleInvites from './ConsoleInvites'
 
 const Playground = lazy(() => import('./Playground'))
+const AccountSettings = lazy(() => import('./AccountSettings'))
 const News = lazy(() => import('./NewsPage'))
 
 export default function Console({ collapsed, renderHeader }: {
@@ -33,6 +34,7 @@ export default function Console({ collapsed, renderHeader }: {
     <Route path="logs" element={<Logs />} />
     <Route path="wallet" element={<WalletPage />} />
     <Route path="subscriptions" element={<Subscriptions />} />
+    <Route path="settings/*" element={<AccountSettings />} />
     <Route path="invites" element={<ConsoleInvites />} />
     <Route path="news/:slug?" element={<News workspace />} />
     <Route path="*" element={<Navigate to="/console" replace />} />

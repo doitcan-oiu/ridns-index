@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowRight, CalendarClock, Check, CircleAlert, Layers3, LoaderCircle, RefreshCw, X } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, CalendarClock, Check, CircleAlert, Gauge, Layers3, LoaderCircle, RefreshCw, RotateCcw, ShoppingBag, Wallet, X } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { api, isDemo } from './api'
 import { useApp } from './app-context'
 import { openCheckout } from './checkout'
 import { Heading, message, useCurrency, useFormats, useNotice, useResource } from './console-ui'
 import { useI18n, type Translate } from './i18n'
 import { PaymentIcon } from './PaymentIcon'
+import { SubscriptionHistory } from './WalletHistory'
 import type { Subscription, SubscriptionPlan, TopUpInfo } from './types'
 import './wallet-subscriptions.css'
 
@@ -39,16 +41,16 @@ function PlanDetails({ plan }: { plan: SubscriptionPlan }) {
   const limit = plan.max_purchase_per_user || 0
   const reset = plan.quota_reset_period
   const custom = reset === 'custom' ? duration('custom', 0, locale, plan.quota_reset_custom_seconds) : ''
-  const interval = reset === 'daily' ? t('每日重置', 'Resets daily')
-    : reset === 'weekly' ? t('每周重置', 'Resets weekly')
-    : reset === 'monthly' ? t('每月重置', 'Resets monthly')
-    : reset === 'custom' ? t('每 ' + custom + ' 重置', 'Resets every ' + custom)
-    : t('有效期内不重置', 'No resets during the term')
+  const interval = reset === 'daily' ? t('每日', 'Daily')
+    : reset === 'weekly' ? t('每周', 'Weekly')
+    : reset === 'monthly' ? t('每月', 'Monthly')
+    : reset === 'custom' ? t('每 ' + custom, 'Every ' + custom)
+    : t('不重置', 'Never')
   return <ul className="ws-details">
-    <li><Check />{plan.total_amount === 0 ? t('额度不限', 'Unlimited quota') : t('可用额度 ', 'Included quota ') + amount(plan.total_amount, true)}</li>
-    {plan.total_amount > 0 && <li><Check />{interval}</li>}
-    {plan.upgrade_group && <li><Check />{t('生效分组 ', 'Group ') + plan.upgrade_group}</li>}
-    {limit > 0 && <li><Check />{t('每人限购 ' + limit + ' 次', 'Limit of ' + limit + ' per account')}</li>}
+    <li><Gauge />{t('可用额度', 'Included quota')}<b>{plan.total_amount === 0 ? t('不限', 'Unlimited') : amount(plan.total_amount, true)}</b></li>
+    {plan.total_amount > 0 && <li><RotateCcw />{t('额度重置', 'Quota reset')}<b>{interval}</b></li>}
+    {plan.upgrade_group && <li><Layers3 />{t('生效分组', 'Group')}<b>{plan.upgrade_group}</b></li>}
+    {limit > 0 && <li><ShoppingBag />{t('每人限购', 'Per account')}<b>{t(limit + ' 次', String(limit))}</b></li>}
   </ul>
 }
 
@@ -58,23 +60,25 @@ function CurrentSubscription({ sub, plan }: { sub: Subscription; plan?: Subscrip
   const { dateTime } = useFormats()
   const used = sub.amount_used
   const total = sub.amount_total
+  const progress = total > 0 ? Math.max(0, Math.min(100, used / total * 100)) : 0
   return <article className="ws-current">
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+    <div className="ws-name">
       <h3>{plan?.title || t('套餐 #', 'Plan #') + sub.plan_id}</h3>
       <span className="cs-status" data-state="1"><i />{t('生效中', 'Active')}</span>
-    </div>
-    <div className="ws-dates">
-      {sub.end_time > 0 && <span>{t('到期 ', 'Expires ') + dateTime.format(sub.end_time * 1000)}</span>}
-      {!!sub.next_reset_time && sub.next_reset_time > 0 &&
-        <span>{t('下次重置 ', 'Next reset ') + dateTime.format(sub.next_reset_time * 1000)}</span>}
     </div>
     <div className="ws-usage">
       <div className="flex flex-wrap justify-between gap-x-2">
         <span>{t('已用额度', 'Quota used')}</span>
         <span><b title={amount(used, true)}>{amount(used)}</b> / {total ? amount(total, true) : t('不限', 'Unlimited')}</span>
       </div>
-      {total > 0 && <div aria-hidden="true"><i style={{ width: Math.max(0, Math.min(100, used / total * 100)) + '%' }} /></div>}
+      {total > 0 && <div aria-hidden="true"><i style={{ width: progress + '%' }} /></div>}
     </div>
+    <dl className="ws-dates">
+      {sub.next_reset_time && sub.next_reset_time > 0
+        ? <div><dt>{t('下次重置', 'Next reset')}</dt><dd>{dateTime.format(sub.next_reset_time * 1000)}</dd></div>
+        : sub.start_time > 0 && <div><dt>{t('生效时间', 'Starts')}</dt><dd>{dateTime.format(sub.start_time * 1000)}</dd></div>}
+      {sub.end_time > 0 && <div><dt>{t('到期时间', 'Expires')}</dt><dd>{dateTime.format(sub.end_time * 1000)}</dd></div>}
+    </dl>
   </article>
 }
 
@@ -193,6 +197,8 @@ function FetchStatus({ label, error, retry }: { label: string; error?: string; r
 
 export default function Subscriptions() {
   const { t } = useI18n()
+  const { user } = useApp()
+  const { amount } = useCurrency()
   const payments = useResource(useCallback(() => api.topUpInfo(), []), true)
   const info = payments.value ?? null
   const plans = useResource(useCallback(() => api.plans(), []), true)
@@ -216,7 +222,11 @@ export default function Subscriptions() {
             <CurrentSubscription key={sub.id} sub={sub} plan={plans.value?.find(plan => plan.id === sub.plan_id)} />)
           : <p className="ws-status">{t('暂无生效中的订阅', 'No active subscriptions')}</p>}
       </div>
-      <h2><CalendarClock size={17} />{t('订阅套餐', 'Subscription plans')}</h2>
+      <div className="ws-plans-heading">
+        <h2><CalendarClock size={17} />{t('订阅套餐', 'Subscription plans')}</h2>
+        {user && plans.value?.some(plan => plan.allow_balance_pay) &&
+          <Link to="/console/wallet"><Wallet size={14} />{t('余额 ', 'Balance ')}{amount(user.quota)}<ArrowUpRight size={13} /></Link>}
+      </div>
       {payments.error && <FetchStatus label={t('支付方式', 'Payment methods')} {...payments} />}
       {!plans.value ? <FetchStatus label={t('套餐列表', 'Plans')} {...plans} />
         : !plans.value.length ? <p className="ws-status">{t('暂无可订阅的套餐', 'No plans available')}</p>
@@ -225,17 +235,26 @@ export default function Subscriptions() {
           const bought = current.value?.all.filter(sub => sub.plan_id === plan.id).length || 0
           const limited = limit > 0 && bought >= limit
           const payable = paymentOptions(plan, info, t).size > 0
-          return <article key={plan.id} className="console-panel ws-plan">
-            <div><h3>{plan.title}</h3>{plan.subtitle && <p>{plan.subtitle}</p>}</div>
+          const active = current.value?.active.some(sub => sub.plan_id === plan.id)
+          const action = active ? t('再次购买', 'Buy again') : t('选择套餐', 'Select plan')
+          return <article key={plan.id} className="console-panel ws-plan" data-active={active}>
+            <div>
+              <div className="ws-name">
+                <h3>{plan.title}</h3>
+                {active && <span className="ws-badge"><Check size={13} />{t('已订阅', 'Subscribed')}</span>}
+              </div>
+              {plan.subtitle && <p>{plan.subtitle}</p>}
+            </div>
             <PlanPrice plan={plan} />
             <PlanDetails plan={plan} />
-            <button type="button" className="ui-primary" disabled={loading || !payable || limited} onClick={() => select(plan)}
-              aria-label={payable && !limited ? t('选择套餐 ', 'Select plan ') + plan.title : undefined}>
+            <button type="button" className={active ? 'ui-button' : 'ui-primary'} disabled={loading || !payable || limited} onClick={() => select(plan)}
+              aria-label={payable && !limited ? action + ' ' + plan.title : undefined}>
               {limited ? t('已达限购次数', 'Purchase limit reached') : !payable ? t('暂无可用支付方式', 'No payment method available')
-                : <>{t('选择套餐', 'Select plan')}<ArrowRight size={15} /></>}
+                : <>{action}<ArrowRight size={15} /></>}
             </button>
           </article>
         })}</div>}
+      <SubscriptionHistory {...current} plans={plans.value} />
       {selected && <PurchaseDialog plan={selected} info={info} close={() => select(null)} refresh={refresh}
         active={!!current.value?.active.some(sub => sub.plan_id === selected.id)} />}
     </section>

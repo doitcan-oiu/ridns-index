@@ -1,9 +1,12 @@
+import { demoAccess } from './access-demo.ts'
+import { demoSecurity } from './security-demo.ts'
+import { preferenceBody, type EmailFlow } from './settings-api.ts'
 import { translate as t } from './language.ts'
 import { requireChatGroup, validateChatSettings } from './chat.ts'
 import { inviterRewardKey } from './referral-rewards.ts'
 import { maskedKey, tokenNamePattern } from './token.ts'
 import { logMetadata } from './log-metadata.ts'
-import type { Gateway, LogEntry, LogFilters, Model, Subscription, SubscriptionPlan, TaskEntry, Token, User } from './types'
+import type { Gateway, LogEntry, LogFilters, Model, Subscription, SubscriptionPlan, TaskEntry, Token, TopUpRecord, User } from './types'
 
 // Offline fixtures only. Real requests never fall back to demo data.
 const demoGroupRatios = { default: 1, test: 1, priority: 1.25, trial: 0, backup: 0.8 }
@@ -50,7 +53,9 @@ function sampleModels(): Model[] {
   ]
 }
 
-type Account = { user: User; tokens: Token[]; redeemed: boolean; subscriptions?: Subscription[]; referralTimes?: number[] }
+type Account = {
+  user: User; tokens: Token[]; redeemed: boolean; subscriptions?: Subscription[]; topUps?: TopUpRecord[]; referralTimes?: number[]
+}
 function page<T>(rows: T[], index: number, size: number) {
   return { items: rows.slice((index - 1) * size, index * size), total: rows.length }
 }
@@ -97,6 +102,13 @@ function topUpQuote(amount: number, method: string) {
   return Math.round(amount * (discounts[amount] ?? 1) * 100) / 100
 }
 
+function demoTopUp(id: number, amount: number, time: number, status = 'success'): TopUpRecord {
+  return {
+    id, amount, status, trade_no: 'DEMO-' + time + '-' + id, payment_method: 'demo',
+    money: topUpQuote(amount, 'demo'), currency: 'USD', create_time: time, complete_time: status === 'success' ? time : 0,
+  }
+}
+
 function demoPlans(): SubscriptionPlan[] {
   const common = {
     currency: 'USD', duration_unit: 'day', allow_balance_pay: true, quota_reset_period: 'never',
@@ -122,7 +134,7 @@ function demoPlans(): SubscriptionPlan[] {
 
 function subscription(plan: SubscriptionPlan, id: number, start: number, used = 0): Subscription {
   return {
-    id, plan_id: plan.id, status: 'active', amount_total: plan.total_amount, amount_used: used,
+    id, plan_id: plan.id, status: 'active', source: 'balance', amount_total: plan.total_amount, amount_used: used,
     start_time: start, end_time: start + plan.duration_value * day,
   }
 }
@@ -319,7 +331,14 @@ export function createDemo(): Gateway {
       }
       save(data)
     }
-    return { ...data, subscriptions: data.subscriptions }
+    if (!data.topUps) {
+      data.topUps = data.user.username === 'demo' ? [
+        demoTopUp(4, 20, anchor - 300, 'pending'), demoTopUp(3, 50, anchor - 9 * 3600),
+        demoTopUp(2, 5, anchor - 6 * day, 'expired'), demoTopUp(1, 10, anchor - 13 * day),
+      ] : []
+      save(data)
+    }
+    return { ...data, subscriptions: data.subscriptions, topUps: data.topUps }
   }
 
   function findToken(data: Account, id: number) {
@@ -340,10 +359,55 @@ export function createDemo(): Gateway {
     })
   }
 
+  // Keep settings fixtures in memory. Never save destination secrets or email codes to localStorage.
+  const drafts = new Map<string, Partial<User>>()
+  const username = () => account().user.username
+  const viewer = () => ({ has_password: true, linux_do_id: username() === 'demo' ? 'demo' : undefined, ...account().user, ...drafts.get(username()) })
+  let emailFlow: (EmailFlow & { owner: string }) | undefined
+  function activeEmailFlow(token: string) {
+    if (!emailFlow || emailFlow.owner !== username() || emailFlow.flow_token !== token || emailFlow.expires_at <= now()) {
+      throw new Error(t('验证已过期', 'Verification expired'))
+    }
+    return emailFlow
+  }
   return {
+    ...demoSecurity(username),
+    ...demoAccess(username),
+    async savePreferences(value, admin) {
+      const body = preferenceBody(value, admin)
+      drafts.set(username(), { ...drafts.get(username()), setting: body })
+      return body
+    },
+    async emailStart(email) {
+      emailFlow = { owner: username(), flow_token: crypto.randomUUID(), email, current_email: viewer().email, old_email_required: !!viewer().email,
+        expires_at: now() + 600, resend_at: now() + 60 }
+      return emailFlow
+    },
+    async emailResend(token) {
+      return this.emailStart(activeEmailFlow(token).email, 'demo')
+    },
+    async emailFinish(token, code, old) {
+      const flow = activeEmailFlow(token)
+      if (code !== '123456' || (flow.old_email_required && old !== '123456')) {
+        throw new Error(t('演示验证码为 123456。', 'Use demo code 123456.'))
+      }
+      drafts.set(username(), { ...drafts.get(username()), email: flow.email })
+      emailFlow = undefined
+      return {}
+    },
+    async customBindings() { return [] },
+    unbindCustom: noOAuth, accountOAuthState: noOAuth, accountOAuthFinish: noOAuth, passkeyLogin: noOAuth,
+    async deleteAccount() {
+      const name = username()
+      emailFlow = undefined
+      drafts.delete(name)
+      localStorage.removeItem(storageKey(name))
+      localStorage.removeItem(session)
+    },
     async status() {
       return { system_name: 'Ri DNS', quota_per_unit: quotaPerUnit, quota_display_type: 'USD', log_max_range_days: 365, register_enabled: true,
         email_verification: false, password_login: true, password_register: true,
+        passkey_login: true, quota_remind_threshold: 500000, quota_remind_enabled: true,
         announcements_enabled: true,
         get announcements() {
           return [
@@ -411,7 +475,7 @@ export function createDemo(): Gateway {
           .map(([name, item]) => ({ name, successRate: 100 * (1 - item.failures / item.calls) })),
       }
     },
-    async me() { return localStorage.getItem(session) ? account().user : null },
+    async me() { return localStorage.getItem(session) ? viewer() : null },
     oauthState: noOAuth,
     oauthLogin: noOAuth,
     async login(username, password) {
@@ -422,9 +486,9 @@ export function createDemo(): Gateway {
         throw new Error(t('演示账号不存在，请先注册或使用 demo。', 'Account not found. Sign up or use the demo account.'))
       }
       localStorage.setItem(session, username)
-      return account().user
+      return viewer()
     },
-    async logout() { localStorage.removeItem(session) },
+    async logout() { emailFlow = undefined; localStorage.removeItem(session) },
     async register({ username, aff_code }) {
       // A local profile has no credentials and never stores a supplied password.
       if (username === 'demo' || localStorage.getItem(storageKey(username))) throw new Error(t('该用户名已被使用。', 'This username is already taken.'))
@@ -597,6 +661,10 @@ export function createDemo(): Gateway {
         min: 1, amounts: [5, 10, 20, 50, 100, 200], discount: { ...discounts }, redemption: true, creem: false,
       }
     },
+    async topUps(index, size) {
+      const cutoff = now() - 30 * day
+      return page(account().topUps.filter(item => item.create_time >= cutoff), index, size)
+    },
     async quoteTopUp(amount, method) {
       account()
       return topUpQuote(amount, method)
@@ -607,6 +675,7 @@ export function createDemo(): Gateway {
       // A discount applies to the simulated payment, never to the credit received.
       data.user.quota += amount * quotaPerUnit
       if (!Number.isSafeInteger(data.user.quota)) throw new Error(t('充值金额过大。', 'Top-up amount is too large.'))
+      data.topUps.unshift(demoTopUp(data.topUps.length + 1, amount, now()))
       save(data)
       return { completed: true }
     },

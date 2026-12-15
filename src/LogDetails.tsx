@@ -106,6 +106,7 @@ function Billing({ info }: { info: LogBilling }) {
 
 function GeneralDetails({ row, masked }: { row: GeneralRow; masked: boolean }) {
   const { t } = useI18n()
+  const { models } = useApp()
   const { count } = useFormats()
   const { entry, values, meta, timing } = row
   const usage = entry.type === 2
@@ -134,7 +135,7 @@ function GeneralDetails({ row, masked }: { row: GeneralRow; masked: boolean }) {
   ].filter(item => !item.streamOnly || entry.is_stream === true)
   return <>
     {entry.model_name && <div className="ld-model">
-      <ProviderIcon name={entry.model_name} size={23} />
+      <ProviderIcon name={entry.model_name} model={models.find(m => m.id === entry.model_name)} size={23} />
       <strong>{entry.model_name}</strong>
       {values.stream && <span>{values.stream}</span>}
       {meta.reasoning && <span className="ld-reasoning">{t('推理强度', 'Reasoning')} · {meta.reasoning}</span>}

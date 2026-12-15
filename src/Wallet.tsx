@@ -5,6 +5,7 @@ import { useApp } from './app-context'
 import { checkoutUrl } from './checkout'
 import { Feedback, Heading, message, useCurrency, useNotice, useResource } from './console-ui'
 import { useI18n } from './i18n'
+import { TopUpHistory } from './WalletHistory'
 import { WalletTopUp } from './WalletTopUp'
 import './wallet.css'
 
@@ -89,6 +90,7 @@ function Redeem({ enabled }: { enabled: boolean }) {
 export default function Wallet() {
   const { t } = useI18n()
   const { site } = useApp()
+  const [historyVersion, refreshHistory] = useState(0)
   const config = useResource(useCallback(() => api.topUpInfo(), []), true)
   const info = config.value
   const link = checkoutUrl(info?.link) || checkoutUrl(site.top_up_link)
@@ -102,6 +104,8 @@ export default function Wallet() {
       <Balance />
       <Redeem enabled={info?.redemption !== false} />
     </div>
-    {info ? <WalletTopUp info={info} /> : <section className="console-panel"><Feedback {...config} /></section>}
+    {info ? <WalletTopUp info={info} onComplete={() => refreshHistory(n => n + 1)} />
+      : <section className="console-panel"><Feedback {...config} /></section>}
+    <TopUpHistory info={info} key={historyVersion} />
   </>
 }

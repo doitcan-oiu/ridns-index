@@ -87,7 +87,24 @@
   font-size: 11px; color: var(--color-muted);
 }
 .lg-general time > :first-child { font: 12px/18px var(--font-mono); color: #dadde5; }
-.lg-value[data-field=model] { font-weight: 520; color: var(--color-fg); }
+.lg-entity { display: flex; align-items: center; gap: 10px; }
+.lg-entity .lg-stack { min-width: 0; }
+.lg-avatar, .lg-model-icon { flex: none; display: grid; place-items: center; width: 28px; height: 28px; }
+.lg-avatar {
+  font: 600 13px/1 var(--font-sans); color: #acb4c2;
+  background: color-mix(in srgb, currentColor 9%, transparent);
+  border: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+}
+.lg-avatar[data-tint="0"] { color: #a7c9ff; }
+.lg-avatar[data-tint="1"] { color: #c6b1ff; }
+.lg-avatar[data-tint="2"] { color: #8bdacb; }
+.lg-avatar[data-tint="3"] { color: #e7bf94; }
+.lg-avatar[data-tint="4"] { color: #e9add1; }
+.lg-model-icon { color: var(--color-fg); }
+.lg-model-icon > svg { color: var(--color-muted); }
+.lg-entity :is([data-field=model], [data-field=user]) { font-size: 13px; font-weight: 540; color: var(--color-fg); }
+.lg-entity [data-field=group] { font-family: var(--font-mono); }
+.lg-entity .lg-value > svg { color: #8993a5; }
 .lg-value:is([data-field=input],[data-field=output],[data-field=cacheRead],[data-field=cacheWrite],
   [data-field=first],[data-field=duration],[data-field=cost],[data-field=tps]) {
   font: 400 12px/18px var(--font-mono); justify-content: flex-end;
@@ -140,6 +157,9 @@
   .lg-scroll td[data-col=model] { max-width: 175px; }
 }
 @container (min-width: 690px) and (max-width: 1099px) {
+  .lg-entity { gap: 7px; }
+  .lg-avatar, .lg-model-icon { width: 24px; height: 24px; }
+  .lg-entity :is([data-field=model], [data-field=user]) { font-size: 12px; }
   .lg-scroll :is(th, td) { padding-inline: 6px; }
   .lg-scroll td:is([data-col=token], [data-col=user]) { max-width: 88px; }
   .lg-scroll td[data-col=model] { max-width: 144px; }
@@ -153,6 +173,10 @@
   .lg-general td[data-col=identity] { max-width: 84px; }
   .lg-general td[data-col=route] { max-width: 118px; }
   .lg-general .lg-value { gap: 3px; }
+  .lg-general .lg-entity { gap: 5px; }
+}
+@container (min-width: 690px) and (max-width: 760px) {
+  .lg-general .lg-avatar { display: none; }
 }
 @container (min-width: 950px) and (max-width: 1239px) {
   .lg-filters {
@@ -197,10 +221,18 @@
   .lg-scroll .lg-general tbody tr { row-gap: 9px; }
   .lg-scroll .lg-general tbody tr:first-child { padding-top: 13px; }
   .lg-scroll .lg-general tbody td[data-col=route] { grid-column: 1 / -1; order: -2; padding-right: 30px; }
-  .lg-scroll .lg-general td:is([data-col=route], [data-col=tokens], [data-col=cache], [data-col=latency])::before { content: none; }
+  .lg-scroll .lg-general td:is([data-col=route], [data-col=identity], [data-col=user], [data-col=response],
+    [data-col=stream], [data-col=tokens], [data-col=cache], [data-col=latency])::before { content: none; }
+  .lg-scroll .lg-general td:is([data-col=identity], [data-col=user], [data-col=response], [data-col=stream]) { align-self: center; }
+  .lg-entity { gap: 8px; }
+  .lg-avatar, .lg-model-icon { width: 24px; height: 24px; }
   .lg-general [data-col=route] [data-field=model] { font-size: 14px; }
-  .lg-scroll .lg-general tr:has([data-col=time]) td[data-col=route] { grid-column: 1; padding-right: 0; }
-  .lg-scroll .lg-general tr:has([data-col=route]) td[data-col=time] { grid-column: 2; text-align: right; }
+  .lg-scroll .lg-general tr:has([data-col=time]) td:is([data-col=route], [data-col=model]) {
+    grid-row: 1; padding-right: 110px; align-self: center;
+  }
+  .lg-scroll .lg-general tr:has([data-col=route], [data-col=model]) td[data-col=time] {
+    grid-row: 1; justify-self: end; text-align: right;
+  }
   .lg-general .lg-value { justify-content: start; }
   .lg-general .lg-value:has(small) { max-width: 170px; }
   .lg-general .lg-value small { font-size: 0; }

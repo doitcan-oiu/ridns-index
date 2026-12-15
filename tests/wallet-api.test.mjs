@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mockGateway } from './mock-gateway.mjs'
 import { createGateway } from '../src/api.ts'
+import { topUpAmounts } from '../src/wallet-api.ts'
 
 const normal = data => ({ success: true, data })
 const payment = data => ({ message: 'success', data })
@@ -131,6 +132,40 @@ test('token-unit sites scale both quotation and order, and decline mismatched St
   assert.equal(calls.length, 4)
 })
 
+test('top-up history paginates only the authenticated account, without treating failures as empty pages', async t => {
+  const item = {
+    id: 12, trade_no: 'DEMO-12', create_time: 1738810800, complete_time: 1738810820,
+    payment_method: 'alipay', payment_provider: 'epay', amount: 50, money: 338.5, status: 'success',
+  }
+  const { api, calls } = gateway(t, {
+    'GET /api/user/topup/self?p=2&page_size=20': normal({ items: [item], total: 21 }),
+    'GET /api/user/topup/self?p=1&page_size=100': normal({ items: null, total: 0 }),
+    'GET /api/user/topup/self?p=1&page_size=50': normal({ items: null, total: 23 }),
+    'GET /api/user/topup/self?p=1&page_size=10': { success: false, message: 'Cannot read history' },
+  })
+  assert.deepEqual(await api.topUps(2, 20), { items: [item], total: 21 })
+  assert.equal(calls[0].options.headers['New-Api-User'], '8')
+  assert.equal(calls[0].options.credentials, 'same-origin')
+  assert.deepEqual(await api.topUps(1, 200), { items: [], total: 0 })
+  await assert.rejects(api.topUps(1, 50))
+  await assert.rejects(api.topUps(1, 10), /Cannot read history/)
+  await assert.rejects(api.topUps(0, 10))
+  await assert.rejects(api.topUps(1, -5))
+  assert.equal(calls.length, 4)
+})
+
+test('history distinguishes wallet units, Creem quota, Stripe credits and external subscription orders', () => {
+  const details = row => topUpAmounts(row, 500000)
+  const topUp = { amount: 50, money: 47.5, payment_method: 'wxpay' }
+  assert.deepEqual(details(topUp), { subscription: false, quota: 25000000, payment: 47.5, currency: '' })
+  assert.deepEqual(details({ ...topUp, payment_provider: 'creem', amount: 850000, currency: 'eur' }),
+    { subscription: false, quota: 850000, payment: 47.5, currency: 'EUR' })
+  assert.deepEqual(details({ ...topUp, payment_method: 'stripe' }),
+    { subscription: false, quota: 23750000, payment: null, currency: '' })
+  assert.deepEqual(details({ ...topUp, payment_method: 'stripe', amount: 0, currency: '?' }),
+    { subscription: true, quota: null, payment: 47.5, currency: '' })
+})
+
 test('plans and subscriptions unwrap active and historical records without exposing disabled plans', async t => {
   const active = { id: 3, plan_id: 4, amount_total: 15000000, amount_used: 10000, status: 'active' }
   const expired = { id: 2, plan_id: 4, status: 'expired' }
@@ -146,6 +181,15 @@ test('plans and subscriptions unwrap active and historical records without expos
   assert.deepEqual(await api.subscriptions(), {
     active: [active], all: [active, expired], billing_preference: 'subscription_first',
   })
+})
+
+test('older subscription responses without all_subscriptions still provide current history', async t => {
+  const active = { id: 5, plan_id: 8, source: 'balance', status: 'active' }
+  const { api, calls } = gateway(t, {
+    'GET /api/subscription/self': normal({ subscriptions: [{ subscription: active }] }),
+  })
+  assert.deepEqual((await api.subscriptions()).all, [active])
+  assert.equal(calls.length, 1)
 })
 
 test('only a confirmed balance purchase completes immediately, other methods return redirects or forms', async t => {

@@ -1,8 +1,8 @@
 import { checkoutUrl } from './checkout.ts'
 import { translate as t } from './language.ts'
-import type { Checkout, Gateway, PaymentMethod, Site, Subscription, SubscriptionPlan, TopUpInfo } from './types'
+import type { Checkout, Gateway, PaymentMethod, Site, Subscription, SubscriptionPlan, TopUpInfo, TopUpRecord } from './types'
 
-type Wallet = Pick<Gateway, 'topUpInfo' | 'quoteTopUp' | 'payTopUp' | 'payProduct' | 'plans' | 'subscriptions' | 'buyPlan'>
+type Wallet = Pick<Gateway, 'topUpInfo' | 'topUps' | 'quoteTopUp' | 'payTopUp' | 'payProduct' | 'plans' | 'subscriptions' | 'buyPlan'>
 type Reply<T> = { data: T; url?: string }
 type Current = <T>(path: string, method?: string, body?: unknown, payment?: boolean) => Promise<Reply<T>>
 type Row = Record<string, unknown>
@@ -115,6 +115,21 @@ function invalidMethod(): never {
   throw new Error(t('暂不支持该支付方式。', 'This payment method is not supported.'))
 }
 
+// rc.52 stores external subscription orders with zero wallet units. Stripe stores
+// the credit basis in money and the line-item quantity in amount, not a receipt.
+export function topUpAmounts(row: TopUpRecord, quotaPerUnit: number) {
+  const provider = row.payment_provider || row.payment_method
+  const subscription = row.amount === 0
+  const stripe = provider === 'stripe' && !subscription
+  const quota = provider === 'creem' ? row.amount : (stripe ? row.money : row.amount) * quotaPerUnit
+  return {
+    subscription,
+    quota: Number.isFinite(quota) && quota > 0 ? quota : null,
+    payment: !stripe && Number.isFinite(row.money) ? row.money : null,
+    currency: currency(row.currency),
+  }
+}
+
 export function createWallet(current: Current, settings: () => Site | undefined): Wallet {
   function unitScale() {
     const site = settings()
@@ -147,6 +162,16 @@ export function createWallet(current: Current, settings: () => Site | undefined)
       const { data } = await current<Row>('/user/topup/info')
       if (!data || typeof data !== 'object') throw new Error(t('无法读取充值配置。', 'Could not read top-up settings.'))
       return normalizeInfo(data, unitScale())
+    },
+    async topUps(page, size) {
+      if (!integer(page) || !integer(size)) throw new Error(t('分页参数无效。', 'Invalid page or page size.'))
+      const path = '/user/topup/self?p=' + page + '&page_size=' + Math.min(100, size)
+      const { data } = await current<{ items: TopUpRecord[] | null; total: number }>(path)
+      if (!data || !Number.isSafeInteger(data.total) || data.total < 0 ||
+        !(Array.isArray(data.items) || (data.total === 0 && data.items === null))) {
+        throw new Error(t('无法读取充值记录。', 'Could not read top-up history.'))
+      }
+      return { items: data.items ?? [], total: data.total }
     },
     async quoteTopUp(amount, method) {
       const { path, body } = topUp(amount, method)

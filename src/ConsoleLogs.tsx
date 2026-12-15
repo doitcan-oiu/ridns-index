@@ -1,13 +1,14 @@
-import { useCallback, useRef, useState, type ReactNode } from 'react'
-import { AudioLines, ChevronRight, Eye, EyeOff, Filter, FilterX, KeyRound, Layers, RefreshCw, ScrollText, Search, Square } from 'lucide-react'
+import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
+import { AudioLines, ChevronRight, Eye, EyeOff, Filter, FilterX, KeyRound, Layers, RefreshCw, ScrollText, Search, Square, UserRound } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
 import { api } from './api'
 import { useApp } from './app-context'
+import { ProviderIcon } from './Brand'
 import { useI18n } from './i18n'
 import { Feedback, Heading, Pager, pageSize, useCurrency, useFormats, useResource, useUsageScope } from './console-ui'
 import { LogDateRange, todayRange, type LogRange } from './LogDateRange'
 import { Select } from './Select'
-import type { LogEntry, LogFilters, LogScope, TaskEntry, TaskFilters } from './types'
+import type { LogEntry, LogFilters, LogScope, Model, TaskEntry, TaskFilters } from './types'
 import { Columns, defaultHidden, type Column } from './TableColumns'
 import { LogDetails, type LogRow as Row } from './LogDetails'
 import { logMetadata, logOwner, logTiming } from './log-metadata'
@@ -76,25 +77,50 @@ function LogValue({ row, field, masked, paired }: { row: Row; field: LogField; m
   </span>
 }
 
-function LogCell({ row, column, masked }: { row: Row; column: LogColumn; masked: boolean }) {
+function UserMark({ name }: { name?: string }) {
+  // Never derive an initial or a stable color from a concealed identity.
+  const initial = name?.match(/[\p{L}\p{N}]/u)?.[0].toUpperCase()
+  if (!name || !initial || name.startsWith('#')) {
+    return <span className="lg-avatar" aria-hidden><UserRound size={15}/></span>
+  }
+  let hash = 0
+  for (const char of name) hash = (hash * 31 + char.charCodeAt(0)) >>> 0
+  return <span className="lg-avatar" data-tint={hash % 5} aria-hidden>{initial}</span>
+}
+
+function LogCell({ row, column, masked, model }: { row: Row; column: LogColumn; masked: boolean; model?: Model }) {
   const streaming = 'meta' in row && row.entry.is_stream === true
   // Use the response-only label on mobile and keep standalone TPS cells aligned on desktop.
   const cell: LogColumn = !streaming && column.key === 'response' && column.parts ? column.parts[0] : column
   const { key, label, parts } = cell
   if (!streaming && key === 'tps') return <td data-col="tps" />
   const value = row.values[key]
-  if (!('meta' in row)) {
+  const general = 'meta' in row
+  const isModel = key === 'model' || key === 'route'
+  const isUser = key === 'user' || key === 'identity'
+  if (!general && !isModel && !isUser) {
     const conceal = masked && cell.private
     return <td data-col={key} data-label={label} title={conceal ? undefined : value}>{conceal && value ? '••••' : value || '—'}</td>
   }
+  if (key === 'time' && value) {
+    return <td data-col={key} data-label={label}>
+      <time className="lg-stack" dateTime={new Date(row.entry.created_at * 1000).toISOString()}>
+        <span>{row.values.clock}</span><span>{row.values.day}</span>
+      </time>
+    </td>
+  }
+  const stack = <div className="lg-stack">
+    {(parts ?? [cell]).map(field => <LogValue key={field.key} row={row} field={field} masked={masked} paired={!!parts} />)}
+  </div>
+  const name = general ? row.entry.model_name : row.values.model
   return <td data-col={key} data-label={label}>
-    {key === 'time' && value
-      ? <time className="lg-stack" dateTime={new Date(row.entry.created_at * 1000).toISOString()}>
-          <span>{row.values.clock}</span><span>{row.values.day}</span>
-        </time>
-      : <div className="lg-stack">
-          {(parts ?? [cell]).map(field => <LogValue key={field.key} row={row} field={field} masked={masked} paired={!!parts} />)}
-        </div>}
+    {isModel || isUser ? <div className="lg-entity">
+      {isUser ? <UserMark name={masked ? undefined : row.values.user}/> :
+        <span className="lg-model-icon" aria-hidden>
+          {name ? <ProviderIcon name={name} model={model} size={22}/> : <ScrollText size={18}/>}
+        </span>}
+      {stack}
+    </div> : stack}
   </td>
 }
 
@@ -104,6 +130,8 @@ function LogResults({ view, list, columns, fields, options, choice, filters, app
   choice: 'type' | 'status'; filters: Query; apply: (filters: Query) => void; page: number; go: (page: number) => void
 }) {
   const { t } = useI18n()
+  const { models } = useApp()
+  const catalog = useMemo(() => new Map(models.map(model => [model.id, model])), [models])
   const [draft, setDraft] = useState(filters)
   const choices = columns.flatMap(column => column.parts ?? [column])
   const [hidden, setHidden] = useState(() => defaultHidden(choices))
@@ -186,10 +214,11 @@ function LogResults({ view, list, columns, fields, options, choice, filters, app
             <th scope="col" className="lg-open"><span>{t('详情', 'Details')}</span></th>
           </tr></thead>
           <tbody>{list.value?.items.map((row, index) => {
+            const model = catalog.get(('meta' in row ? row.entry.model_name : row.values.model) ?? '')
             const preview = !masked && !('meta' in row) && row.entry.status === 'SUCCESS' && !row.entry.result_discarded
             const label = preview ? t('查看成品', 'View results') : t('查看日志详情', 'View log details')
             return <tr key={row.entry.id} onClick={() => setSelected(row)} data-preview={preview}>
-              {visible.map(col => <LogCell key={col.key} row={row} column={col} masked={masked} />)}
+              {visible.map(col => <LogCell key={col.key} row={row} column={col} masked={masked} model={model}/>)}
               <td className="lg-open">
                 <button type="button" aria-haspopup="dialog" aria-label={label + ' · ' + ((page - 1) * size + index + 1)}>
                   {preview && label}<ChevronRight size={15} aria-hidden />

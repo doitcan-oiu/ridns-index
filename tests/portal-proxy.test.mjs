@@ -17,7 +17,7 @@ function request(headers = {}) {
 test('the portal forwards only the expected paths and HTTP methods', () => {
   for (const [method, path] of [
     ['POST', '/api/status'], ['GET', '/api/user/'], ['GET', '/api/channel/'],
-    ['DELETE', '/api/user/self'], ['GET', '/api/token/1/key'], ['POST', '/api/token/../key'],
+    ['DELETE', '/api/user/1'], ['GET', '/api/token/1/key'], ['POST', '/api/token/../key'],
     ['GET', '/pg/chat/completions'], ['POST', '/pg/chat/completions/'], ['GET', '/v1/models'],
   ]) assert.equal(isPortalRequest(method, path), false, method + ' ' + path)
   assert.equal(isPortalRequest('POST', '/api/token/1/key'), true)
@@ -84,4 +84,32 @@ test('dev forwards session headers and strips caller-provided forwarding address
   assert.equal(proxy.bypass(lookup), undefined)
   assert.equal(lookup.headers.origin, origin)
   assert.equal(lookup.url, '/api/user/models?group=team%20A')
+})
+
+test('billing and personal settings allow exact routes and methods in both portal proxies', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const map = await readFile(new URL('../deploy/portal-api-map.inc', import.meta.url), 'utf8')
+  const rules = [...map.matchAll(/^\s*"?~(\^.+?\$)"?\s+1;/gm)].map(match => new RegExp(match[1]))
+  const sid = '00112233-4455-6677-8899-aabbccddeeff'
+  const routes = {
+    GET: ['user/topup/self', 'user/oauth/bindings', 'user/sessions', 'user/access_tokens', 'user/access_tokens/catalog',
+      'audit/self', 'user/2fa/status', 'user/passkey', 'verify/methods', 'user/self'],
+    POST: ['verify', 'oauth/email/bind', 'oauth/email/bind/start', 'oauth/email/bind/resend', 'user/sessions/revoke-others',
+      'user/access_tokens', 'user/2fa/setup', 'user/2fa/enable', 'user/2fa/disable', 'user/2fa/backup_codes',
+      ...['login', 'register', 'verify'].flatMap(flow => ['begin', 'finish'].map(step => 'user/passkey/' + flow + '/' + step))],
+    PUT: ['user/setting', 'user/self'],
+    PATCH: ['user/access_tokens/42'],
+    DELETE: ['user/sessions/' + sid, 'user/self', 'user/passkey', 'user/access_tokens/legacy',
+      'user/access_tokens/42', 'user/oauth/bindings/17'],
+  }
+  for (const path of new Set([...Object.values(routes).flat(), 'user/topup', 'user/oauth/bindings/0',
+    'user/sessions/invalid', 'user/access_tokens/42/extend', 'user/access_tokens/0', 'user/passkey/admin',
+    'user/10', 'audit/', 'user/topup/self/', 'user/settings'])) {
+    for (const method of Object.keys(routes)) {
+      const expected = routes[method].includes(path) || (method === 'POST' && path === 'user/topup')
+      const key = method + ':/api/' + path
+      assert.equal(isPortalRequest(method, '/api/' + path), expected, 'Vite ' + key)
+      assert.equal(rules.some(rule => rule.test(key)), expected, 'Nginx ' + key)
+    }
+  }
 })

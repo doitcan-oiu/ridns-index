@@ -46,7 +46,7 @@ function useQuote(units: number, method?: PaymentMethod) {
   }
 }
 
-export function WalletTopUp({ info }: { info: TopUpInfo }) {
+export function WalletTopUp({ info, onComplete }: { info: TopUpInfo; onComplete: () => void }) {
   const { t, locale } = useI18n()
   const { refreshUser, toast, exchangeRate } = useApp()
   const { amount, currencySymbol } = useCurrency()
@@ -80,6 +80,7 @@ export function WalletTopUp({ info }: { info: TopUpInfo }) {
         : method && valid ? await api.payTopUp(value, method.type) : null
       if (!checkout) return
       if ('completed' in checkout) {
+        onComplete()
         try {
           await refreshUser()
           toast(t('充值成功，余额已更新', 'Top-up complete. Balance updated.'))

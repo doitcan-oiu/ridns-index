@@ -3,7 +3,7 @@ import { isPortalRequest } from '../deploy/portal-proxy.ts'
 
 const origin = 'https://portal.example'
 
-export function mockGateway(t, reply) {
+export function mockGateway(t, reply, { accountOAuth = false } = {}) {
   const fetch = t.mock.method(globalThis, 'fetch', (input, options) => {
     const url = new URL(input, origin)
     assert.equal(url.origin, origin)
@@ -16,12 +16,13 @@ export function mockGateway(t, reply) {
     assert.equal(options.redirect, 'error', path)
     const headers = new Headers(options.headers)
     const oauth = url.pathname.startsWith('/api/oauth/')
-    if (oauth || url.pathname === '/api/status' || url.pathname === '/api/notice') {
+    if ((oauth && !accountOAuth) || url.pathname === '/api/status' || url.pathname === '/api/notice') {
       for (const name of ['Authorization', 'New-Api-User', 'X-Auth-Session', 'Cookie']) {
         assert.equal(headers.has(name), false, 'Unexpected ' + name + ' on public request ' + path)
       }
     }
     const needsCookie = /^\/api\/user\/(?:login|auth|logout|register)(?:\/|$)/.test(url.pathname) ||
+      (options.method !== 'GET' && /^\/api\/user\/(?:self$|passkey|2fa)/.test(url.pathname)) ||
       oauth || url.pathname === '/api/verification' || headers.has('New-Api-User')
     assert.equal(options.credentials, needsCookie ? 'same-origin' : 'omit', path)
     return reply(path, options, url)

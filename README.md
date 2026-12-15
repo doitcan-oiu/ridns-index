@@ -10,7 +10,9 @@
 | 在线对话 | `/console/chat`，旧链接 `/playground` 会保留查询参数并重定向 |
 | 登录与注册 | `/login`、`/register` |
 | 用量概览、密钥管理、使用日志 | `/console`、`/console/keys`、`/console/logs` |
-| 账户钱包、订阅管理、推广联盟 | `/console/wallet`、`/console/subscriptions`、`/console/invites` |
+| 账单、订阅、推广联盟 | `/console/wallet`、`/console/subscriptions`、`/console/invites` |
+| 通知与偏好、账户绑定 | `/console/settings`、`/console/settings/bindings` |
+| 账户安全、登录会话、访问令牌 | `/console/settings/security`、`/console/settings/sessions`、`/console/settings/tokens` |
 
 ## Docker Compose 启动
 
@@ -167,6 +169,17 @@ v1.0.0-rc.52 [启动时验证整个列表](https://github.com/QuantumNous/new-ap
 
 例如门户为 `https://ridns.com`，上游为 `https://api.ridns.com`，则 LINUX DO 的浏览器回调应回到 `https://ridns.com/oauth/linuxdo`。请让 [OAuth 回调](https://github.com/QuantumNous/new-api/blob/v1.0.0-rc.52/web/src/lib/oauth.ts) 和登录页使用相同的协议、域名及端口。若服务端也指定了回调地址，需与第三方登记的地址一致。外层代理和 CDN 应保留回调参数，避免缓存响应或在访问日志中记录授权码和登录状态。
 
+### 账户设置
+
+点击控制台左下角的头像，可直接打开「账户设置」或「账户安全」。站点按 New API 用户权限显示可用操作。
+
+- 「通知与偏好」支持邮箱、Webhook、Bark、Gotify，可设置余额提醒阈值、接受未定价模型和记录 IP 地址。保存时只提交所选渠道的通知地址和凭据。管理员还可以设置个人的渠道通知和上游模型更新提醒。
+- 「账户绑定」支持邮箱验证和已配置的第三方登录方式。绑定与身份验证使用独立授权窗口，回调域名需与门户一致。已有自定义 OAuth 绑定可在此解除。
+- 「账户安全」支持密码、通行密钥、双重验证和备用码。通行密钥需要浏览器支持 WebAuthn，生产环境需使用 HTTPS，并在 New API 中配置与门户匹配的 RP ID 和允许来源。删除账户需输入用户名并完成安全验证。
+- 「登录会话」显示当前及其他设备，可逐个撤销或退出其他会话。「访问令牌」用于调用面板 API，支持个人权限、有效期和访问记录。创建后请立即保存令牌。调用模型请使用「密钥管理」中的 API 密钥。
+
+手动部署时请同步更新 [Nginx 接口允许列表](deploy/portal-api-map.inc)。反代应保留 `X-Security-Proof`。请勿在代理日志中记录安全凭据、请求体、授权码或完整回调地址。
+
 ### 部署后检查
 
 - 刷新 `/models` 和 `/console/keys`，核对页面路由和登录跳转。浏览器网络面板中的 `/api/status` 和 `/api/pricing` 应使用门户域名，响应为 JSON。若得到 HTML，检查是否匹配了静态页面回退。
@@ -230,6 +243,7 @@ CDN 和 New API 各自都可能执行限流。全局限额设为 `1000000` 次 /
 
 - 网站首次打开时读取浏览器首选语言。所有 `zh` 语言变体使用简体中文，其他语言和无法识别的设置都使用英文。点击首页或控制台导航栏左侧的国旗可切换语言，手动选择保存在当前站点的 `localStorage` 键 `ridns.language` 中。选择「跟随浏览器」会清除偏好并恢复自动识别。
 - [语言设置](src/language.ts)同时控制界面语言和后续 API 请求的 `Accept-Language`。切换界面语言会更新日期和数字的显示格式，计价币种仍取自站点配置。模型 ID、分组名、用户输入及服务端返回的原始内容保持不变。
+- 中文使用 Noto Sans SC，西文使用 Geist，等宽文本使用 Geist Mono，首页保留 Instrument Serif 斜体。字体由 Fontsource 提供，随站点部署，浏览器按字符范围加载所需的 WOFF2 文件。[字体许可](public/fonts/)随构建产物一起发布。
 - [首页](src/Home.tsx)的模型数量、提供商、分组、接口格式和价格来自模型库。控制台预览和功能卡中的模拟用量仅用于展示，示例开关不会修改用户密钥。[使用场景](src/LumenVoices.tsx)里的九个例子可以直接替换。请求示例保留在 [接入文档](src/Docs.tsx)。
 - 全站固定使用深色。用量概览支持最近 1 小时、24 小时、7 天、14 天或 30 天，环比使用前一个等长时段。管理员和超级管理员进入概览时默认查看「全部用户」，可切换到「仅自己」，普通用户仅能查看个人用量。切换范围时保留时段，本期、上期和图表使用同一范围。平均 RPM 和 TPM 分别按总请求数和总 Token 数除以所选时长的分钟数计算。缓存读取与写入单独统计，不重复加到总 Token 数中。
 - [用量统计](src/console-usage.ts)每个时段最多读取 3 页消费日志，每页 100 条。无法读全日志时优先采用 [New API 按小时汇总的数据](https://github.com/QuantumNous/new-api/blob/v1.0.0-rc.52/model/usedata.go#L152-L180)，全站通过 `GET /api/data/` 读取，个人通过 `GET /api/data/self` 读取。缺失的缓存字段显示「—」。数据不完整时显示提示并隐藏不可计算的环比。图表支持按模型查看消耗分布、调用趋势、占比和排行。个人视图保留账户概况，有日志明细时可按密钥名查看，最多读取 2 页密钥列表，不获取完整密钥。全站视图按模型统计，隐藏个人余额和密钥。超过 12 个系列时将长尾合并为「其他」，调用次数排行保留完整列表。
@@ -256,7 +270,8 @@ CDN 和 New API 各自都可能执行限流。全局限额设为 `1000000` 次 /
 - 点击输入框底部的「参数」可设置系统提示词、温度、最大输出 Token、Top P、频率惩罚、存在惩罚、随机种子和流式输出。默认开启流式输出，其他未填写的参数不会发送。模型和上游渠道可能限制部分选项。
 - 附件可选取、拖放或粘贴。每条消息最多 8 个附件，原文件合计上限 20 MiB。UTF-8 文本与代码按正文发送，图片、MP3、WAV、PDF 和 Office 文档随消息发送。文件格式支持取决于模型和渠道，Office 文件不兼容时可转成 PDF。每次发送会重新提交本轮对话历史中的附件，过大时可新建对话。
 - 前端仅在当前控制台的内存中保留对话记录，支持搜索、切换和删除。刷新、退出或离开控制台后清空。已发送的消息和附件会交给 New API 和上游模型处理。
-- [账户钱包](src/Wallet.tsx)支持兑换码、按金额充值和固定充值产品。[订阅管理](src/WalletSubscriptions.tsx)展示当前订阅和可购买的套餐。支付方式、最低金额、折扣、订阅额度与限购次数来自 [New API 用户接口](src/wallet-api.ts)。站点提供 HTTPS 外部充值链接时，钱包标题旁会显示入口。
+- [使用日志](src/ConsoleLogs.tsx)复用模型库的 `GET /api/pricing`，按模型 ID 读取模型及供应商图标。图标只使用本地资源，缺少匹配时按名称识别或显示通用图标。隐藏敏感信息时同步隐藏用户首字和对应配色。
+- [账单](src/Wallet.tsx)支持兑换码、按金额充值和固定充值产品。在线充值下方展示本人的[近 30 天充值记录](https://github.com/QuantumNous/new-api/blob/v1.0.0-rc.52/model/topup.go#L292-L323)，区分充值额度与订单金额。[订阅](src/WalletSubscriptions.tsx)展示当前用量、有效期和可购买的套餐，订阅记录来自 `/api/subscription/self` 的 `all_subscriptions`，旧版接口只返回有效订阅时显示现有数据。两张记录表均支持手动刷新和每页 10、20、50 或 100 行。支付方式、最低金额、折扣、订阅额度与限购次数来自 [New API 用户接口](src/wallet-api.ts)。站点提供 HTTPS 外部充值链接时，钱包标题旁会显示入口。
 - 金额充值先获取报价。没有返回支付币种时，页面会提示在收银台核对。用户主动确认后才创建订单。支付渠道使用 HTTPS 跳转或签名表单，支付通知由原 New API 处理，回跳地址取决于后端配置。返回门户后可分别在钱包和订阅页刷新数据。
 - [推广联盟](src/ConsoleInvites.tsx)优先读取个人资料中的邀请码，缺失时通过 `GET /api/user/aff` 获取。邀请链接使用当前门户的 `/register?aff=...`，注册时自动提交 `aff_code`。选择转入金额并确认后，门户调用 `POST /api/user/aff_transfer` 并刷新账户信息。演示模式下，只有同一浏览器、同一站点中的本地账号会累计示例奖励。
 - 推广统计使用 New API 的注册邀请奖励字段。已转入金额按累计奖励减去推广余额计算。用户接口没有提供受邀人名单和充值返佣比例。“佣金历史”首次打开时从 `GET /api/log/self` 读取本人的系统日志，筛选近 30 天内最近 100 条中的邀请人奖励。站点允许的查询范围更短时，以站点限制为准。历史显示范围不影响累计收益。

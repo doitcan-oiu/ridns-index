@@ -1,3 +1,8 @@
+import { encryptPassword } from './password.ts'
+import { createAccess } from './access-api.ts'
+import { createSecurity } from './security-api.ts'
+import { createSettings, validateState } from './settings-api.ts'
+import type { PasskeyFlow } from './passkey'
 import { languageSettings, translate as t } from './language.ts'
 import { displayKey, maskedKey, tokenNamePattern } from './token.ts'
 import type { Gateway, GroupPerformance, LogEntry, LogFilters, LogScope, LogStats, Model, ModelGroup, OAuthState, Site, TaskEntry, Token, User } from './types'
@@ -9,9 +14,9 @@ import { createWallet } from './wallet-api.ts'
 import { chatBody, readCompletion, requireChatGroup } from './chat.ts'
 import { parseTaskArtifacts, taskArtifactPath } from './task-artifacts.ts'
 
-type Vendor = { id: number; name: string }
+type Vendor = { id: number; name: string; icon?: string }
 type PricingRow = {
-  model_name: string; vendor_id?: number; owner_by?: string; description?: string
+  model_name: string; vendor_id?: number; owner_by?: string; description?: string; icon?: string
   model_ratio?: number; completion_ratio?: number; model_price?: number; quota_type?: number
   supported_endpoint_types?: string[]; enable_groups?: string[]; context_length?: number
   billing_mode?: string; billing_expr?: string; billing_plugin_variants?: unknown[]; tags?: string | string[]
@@ -118,7 +123,7 @@ export function normalizeModels(
   data: PricingRow[], vendors: Vendor[] = [], ratios: Record<string, number> = {},
   metadata: Pick<Envelope<unknown>, 'usable_group' | 'supported_endpoint'> = {},
 ): Model[] {
-  const byId = new Map(vendors.map(v => [v.id, v.name]))
+  const byId = new Map(vendors.map(v => [v.id, v]))
   return data.filter(row => row.model_name).map(row => {
     const id = row.model_name
     const eligible = Array.isArray(row.enable_groups) ? row.enable_groups : []
@@ -127,13 +132,16 @@ export function normalizeModels(
     const endpoints = Array.isArray(row.supported_endpoint_types)
       ? row.supported_endpoint_types.filter(name => typeof name === 'string' && name.trim()) : []
     const groupRatios = Object.fromEntries(groups.map(g => [g, ratios[g] ?? 1]))
-    const provider = byId.get(row.vendor_id ?? 0) || row.owner_by ||
+    const vendor = byId.get(row.vendor_id ?? 0)
+    const provider = vendor?.name || row.owner_by ||
       providers.find(([pattern]) => pattern.test(id))?.[1] || (id.includes('/') ? id.split('/')[0] : '其他')
     const model: Model = {
       id, provider, groups, groupRatios, billingExpr: row.billing_expr,
       modalities: inferModes(row), endpoints,
       description: row.description, context: row.context_length || undefined,
     }
+    if (typeof row.icon === 'string' && row.icon.trim()) model.icon = row.icon.trim()
+    if (typeof vendor?.icon === 'string' && vendor.icon.trim()) model.vendorIcon = vendor.icon.trim()
     // The catalog-wide dictionaries describe existing entries only. They
     // cannot grant a model additional groups or supported endpoints.
     const descriptions = metadataFor(groups, metadata.usable_group, value =>
@@ -232,39 +240,15 @@ function logParams({ username, model_name, token_name, start_timestamp, end_time
   return { model_name, token_name, start_timestamp, end_timestamp, group, type, username: scope === 'all' ? username : undefined }
 }
 
-function base64(data: ArrayBuffer) {
-  return btoa(String.fromCharCode(...new Uint8Array(data)))
-}
-
-async function encryptPassword(password: string, key: { kid: string; public_key: string }) {
-  if (!globalThis.crypto?.subtle) throw new Error(t('此站点需要加密登录，请使用 HTTPS 或 localhost。', 'This site requires encrypted sign-in. Use HTTPS or localhost.'))
-  const encoded = key.public_key.replace(/-----[A-Z ]+-----|\s/g, '')
-  const bytes = Uint8Array.from(atob(encoded), c => c.charCodeAt(0))
-  const algorithm = { name: 'RSA-OAEP', hash: 'SHA-256' }
-  const rsa = await crypto.subtle.importKey('spki', bytes, algorithm, false, ['encrypt'])
-  const utf8 = new TextEncoder()
-  const message = utf8.encode(password)
-  if (message.length <= (rsa.algorithm as RsaHashedKeyAlgorithm).modulusLength / 8 - 66) {
-    return base64(await crypto.subtle.encrypt('RSA-OAEP', rsa, message))
-  }
-  // New API's v2 envelope is needed when a password exceeds the RSA message limit.
-  const aes = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, ['encrypt'])
-  const nonce = crypto.getRandomValues(new Uint8Array(12))
-  const secret = await crypto.subtle.exportKey('raw', aes)
-  const wrapped = await crypto.subtle.encrypt({ name: 'RSA-OAEP', label: utf8.encode('password-v2') }, rsa, secret)
-  const cipher = await crypto.subtle.encrypt({
-    name: 'AES-GCM', iv: nonce, additionalData: utf8.encode('password-v2:' + key.kid),
-  }, aes, message)
-  return ['v2', base64(wrapped), base64(nonce.buffer), base64(cipher)].join('.')
-}
-
 const sessionKey = 'ridns.session'
 
 // Use only the portal's same-origin proxy. Never replay a payment, key
 // mutation or chat directly against another host if the proxy fails.
 async function portalFetch(path: string, options: RequestInit & { headers: Record<string, string> }) {
   const route = path.split('?')[0]
-  const needsCookie = route === '/api/verification' || route.startsWith('/api/oauth/') ||
+  const needsCookie = /^(?:PUT|DELETE)$/.test(options.method ?? '') && route === '/api/user/self' ||
+    /^\/api\/user\/(?:passkey|2fa)(?:\/|$)/.test(route) && options.method !== 'GET' ||
+    route === '/api/verification' || route.startsWith('/api/oauth/') ||
     /^\/api\/user\/(?:login|register|auth|logout)(?:\/|$)/.test(route) ||
     !!options.headers['New-Api-User']
   try {
@@ -336,19 +320,19 @@ export function createGateway(storage = globalThis.window?.localStorage): Gatewa
     else storage?.removeItem(sessionKey)
   }
 
-  function sessionHeaders(path: string, json: boolean) {
+  function sessionHeaders(path: string, json: boolean, accountRequest = false) {
     const headers: Record<string, string> = { Accept: 'application/json', 'Accept-Language': languageSettings().locale }
     if (path === '/status' || path === '/notice') return headers
     if (json) headers['Content-Type'] = 'application/json'
     // Login must never inherit an access token intended for account binding.
-    if (path.startsWith('/oauth/')) return headers
+    if (!accountRequest && path.startsWith('/oauth/')) return headers
     if (auth) headers.Authorization = 'Bearer ' + auth.access_token
     if (/^\d+$/.test(hint)) headers['New-Api-User'] = hint
     if (path.startsWith('/user/auth/') && hint.startsWith('sid:')) headers['X-Auth-Session'] = hint.slice(4)
     return headers
   }
 
-  async function request<T>(path: string, method = 'GET', body?: unknown, payment = false): Promise<Envelope<T>> {
+  async function request<T>(path: string, method = 'GET', body?: unknown, payment = false, settings?: { proof?: string }): Promise<Envelope<T>> {
     const route = path.split('?')[0]
     // Only share in-flight reads. Never reuse a verification, sign-out, or
     // encryption challenge, and never serve pre-mutation data to a later read.
@@ -358,7 +342,7 @@ export function createGateway(storage = globalThis.window?.localStorage): Gatewa
     const key = languageSettings().locale + ' ' + path
     const pending = read && reads.get(key)
     if (pending) return pending as Promise<Envelope<T>>
-    const task = send<T>(path, method, body, payment, read || oauth || route === '/user/auth/refresh' ? route : undefined)
+    const task = send<T>(path, method, body, payment, read || oauth || route === '/user/auth/refresh' ? route : undefined, settings)
     if (!read) return task
     reads.set(key, task)
     try {
@@ -368,14 +352,15 @@ export function createGateway(storage = globalThis.window?.localStorage): Gatewa
     }
   }
 
-  async function send<T>(path: string, method: string, body: unknown, payment: boolean, cooldown?: string): Promise<Envelope<T>> {
+  async function send<T>(path: string, method: string, body: unknown, payment: boolean, cooldown?: string, settings?: { proof?: string }): Promise<Envelope<T>> {
     const account = hint
     if (cooldown) {
       const until = retryTimes.get(cooldown)
       if (until && until > Date.now()) throw new RateLimitError(until)
       retryTimes.delete(cooldown)
     }
-    const headers = sessionHeaders(path, body !== undefined)
+    const headers = sessionHeaders(path, body !== undefined, !!settings)
+    if (settings?.proof) headers['X-Security-Proof'] = settings.proof
     const response = await portalFetch('/api' + path, {
       method, headers,
       body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(20000),
@@ -467,6 +452,24 @@ export function createGateway(storage = globalThis.window?.localStorage): Gatewa
     return withSession(path, () => request<T>(path, method, body, payment))
   }
 
+  async function accountRequest<T>(path: string, method = 'GET', body?: unknown, proof?: string) {
+    const previous = hint
+    const reply = await withSession(path, () => request<T>(path, method, body, false, { proof }))
+    if (previous !== hint) throw new Error(t('当前账户已切换，请刷新页面。', 'The active account has changed. Refresh the page.'))
+    // Only credential mutations return an updated browser session. A personal
+    // access token in a different response must never replace the dashboard JWT.
+    if (method === 'DELETE' && path === '/user/self') remember('')
+    else if (auth && method !== 'GET' && /^\/user\/(?:self|passkey(?:\/register\/finish)?|2fa\/(?:enable|disable|backup_codes))$/.test(path)) {
+      const rotation = reply.data as Partial<Auth>
+      if (rotation?.session?.sid && rotation.access_token && rotation.access_expires_at) {
+        remember('sid:' + rotation.session.sid, {
+          user: auth.user, session: rotation.session, access_token: rotation.access_token, access_expires_at: rotation.access_expires_at,
+        })
+      }
+    }
+    return reply
+  }
+
   async function chatSession<T>(path: string, send: () => Promise<T>, signal?: AbortSignal) {
     if (!hint) throw new Error(t('请先登录后再使用对话。', 'Sign in to chat.'))
     const session = hint.startsWith('sid:') ? hint.slice(4) : ''
@@ -511,7 +514,7 @@ export function createGateway(storage = globalThis.window?.localStorage): Gatewa
     if ('user' in data || 'id' in data) return completeLogin(data)
     if (!data.require_2fa && !data.require_verification) throw new Error(t('登录响应无法识别。', 'Unexpected sign-in response.'))
     if (data.methods?.length && !data.methods.some(m => m.method === '2fa' && m.available)) {
-      throw new Error(t('该账户需要使用通行密钥，请通过原站登录。', 'This account requires a passkey. Sign in on the original site.'))
+      throw new Error(t('该账户需要使用通行密钥，请选择通行密钥登录。', 'This account requires a passkey. Choose Sign in with a passkey.'))
     }
     flowToken = data.flow_token
     return '2fa'
@@ -519,6 +522,9 @@ export function createGateway(storage = globalThis.window?.localStorage): Gatewa
 
   return {
     ...createWallet(current, () => site),
+    ...createSettings(accountRequest),
+    ...createSecurity(accountRequest),
+    ...createAccess(accountRequest),
     async chatModels(group) {
       requireChatGroup(group)
       const path = query('/user/models', { group })
@@ -636,15 +642,13 @@ export function createGateway(storage = globalThis.window?.localStorage): Gatewa
       const { data } = await request<OAuthState>('/oauth/state', 'POST', {
         provider, intent: 'login', aff: aff?.trim() || undefined,
       })
-      const invalid = t('第三方登录请求无效或已过期，请重新登录。', 'Invalid or expired sign-in request. Please start again.')
-      if (typeof data?.flow_token !== 'string' || !data.flow_token.trim() ||
-          !Number.isSafeInteger(data.expires_at) || data.expires_at <= Date.now() / 1000) throw new Error(invalid)
-      if (data.authorization_url != null && data.authorization_url !== '' || provider === 'telegram') {
-        if (typeof data.authorization_url !== 'string' || !URL.canParse(data.authorization_url)) throw new Error(invalid)
-        const url = new URL(data.authorization_url)
-        if (url.protocol !== 'https:' || url.username || url.password) throw new Error(invalid)
-      }
-      return data
+      return validateState(data, provider)
+    },
+    async passkeyLogin(assertion) {
+      flowToken = undefined
+      const { data } = await request<PasskeyFlow>('/user/passkey/login/begin', 'POST', {})
+      const proof = await assertion(data)
+      return completeLogin((await request<User | Auth>('/user/passkey/login/finish', 'POST', proof)).data)
     },
     async oauthLogin(provider, code, state) {
       if (!validProvider(provider) || !code.trim() || !state.trim()) {

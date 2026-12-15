@@ -22,6 +22,7 @@ export const consoleGroups = [
 
 const byPath = new Map(consoleGroups.flat().map(link => [link.to, link]))
 export function consoleTitle(path: string, lang: 'zh' | 'en') {
+  if (/^\/console\/settings(?:\/|$)/.test(path)) return lang === 'zh' ? '账户设置' : 'Account settings'
   if (path.startsWith('/console/news/')) return byPath.get('/console/news')?.[lang]
   return byPath.get(path.replace(/\/$/, ''))?.[lang]
 }

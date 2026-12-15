@@ -1,5 +1,5 @@
 import { startTransition, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
-import { ChevronDown, KeyRound, LayoutDashboard, LogOut } from 'lucide-react'
+import { ChevronDown, KeyRound, LayoutDashboard, LogOut, Settings, ShieldCheck } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import { api } from './api'
 import { useApp } from './app-context'
@@ -80,6 +80,8 @@ export function AccountMenu({ sidebar, open, setOpen, onSelect }: {
     {open && <div id={id} className="account-actions" role="group" aria-label={label}>
       <Link to="/console" onClick={select}><LayoutDashboard />{t('用量概览', 'Usage overview')}</Link>
       <Link to="/console/keys" onClick={select}><KeyRound />{t('密钥管理', 'API keys')}</Link>
+      <Link to="/console/settings" onClick={select}><Settings />{t('账户设置', 'Settings')}</Link>
+      <Link to="/console/settings/security" onClick={select}><ShieldCheck />{t('账户安全', 'Security')}</Link>
       <hr />
       <button type="button" disabled={busy} onClick={logout}><LogOut />{t('退出登录', 'Sign out')}</button>
     </div>}

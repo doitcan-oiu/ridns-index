@@ -1,9 +1,10 @@
 import { startTransition, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, ArrowRight, CircleAlert, Eye, EyeOff, Github, KeyRound, LoaderCircle, MessagesSquare, Send, ShieldCheck } from 'lucide-react'
+import { ArrowLeft, ArrowRight, CircleAlert, Eye, EyeOff, Fingerprint, Github, KeyRound, LoaderCircle, MessagesSquare, Send, ShieldCheck } from 'lucide-react'
 import { api, isDemo } from './api'
 import { useApp } from './app-context'
 import { useI18n } from './i18n'
+import { supportsPasskeys, passkeyAssertion } from './passkey'
 import { authorizationUrl, consolePath, oauthProviders, rememberOAuth, type OAuthReturn, type Provider } from './oauth'
 import type { User } from './types'
 
@@ -94,7 +95,7 @@ const input = 'ui-input h-11 w-full text-base placeholder:text-muted/70 sm:text-
 const label = 'mb-2 block text-sm font-medium'
 const textLink = 'font-medium text-fg underline decoration-muted/50 underline-offset-4 hover:decoration-brand'
 
-function ProviderIcon({ slug }: { slug: string }) {
+export function ProviderIcon({ slug }: { slug: string }) {
   if (slug === 'linuxdo') return <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden>
     <circle cx="10" cy="10" r="9" fill="white"/>
     <path d="M2 7a8.54 8.54 0 0 1 16 0Z" fill="#151515"/>
@@ -138,6 +139,8 @@ export default function Auth({ oauth, onConsumed }: { oauth?: OAuthReturn; onCon
   const verifyEmail = register && site.email_verification
   const challenge = !twoFactor && site.turnstile_check
   const providers = register || twoFactor || siteError || isDemo ? [] : oauthProviders(site)
+  const usePasskey = !register && !twoFactor && !siteError && !isDemo && site.passkey_login && supportsPasskeys()
+  const alternatives = !!(providers.length || usePasskey)
   const disabled = register ? (site.register_enabled === false || site.password_register === false) : !twoFactor && site.password_login === false
   const blocked = siteError || (disabled ? register
     ? t('本站暂未开放账号注册。', 'Registration is currently closed.')
@@ -187,6 +190,16 @@ export default function Auth({ oauth, onConsumed }: { oauth?: OAuthReturn; onCon
     window.addEventListener('pageshow', restore)
     return () => window.removeEventListener('pageshow', restore)
   }, [])
+
+  async function signInWithPasskey() {
+    if (busy) return
+    setBusy('submit')
+    setError('')
+    setOAuthError('')
+    try { signedIn(await api.passkeyLogin(passkeyAssertion)) }
+    catch (err) { setOAuthError(err instanceof Error ? err.message : ['通行密钥登录失败。', 'Passkey sign-in failed.']) }
+    finally { setBusy(null) }
+  }
 
   async function startOAuth(provider: Provider) {
     if (busy) return
@@ -301,7 +314,7 @@ export default function Auth({ oauth, onConsumed }: { oauth?: OAuthReturn; onCon
       {oauthError && <p role="alert" className="mb-5 flex gap-2 bg-red-500/8 p-3 text-sm leading-5 break-words text-red-300">
         <CircleAlert size={16} className="mt-0.5 shrink-0" />{typeof oauthError === 'string' ? oauthError : t(...oauthError)}
       </p>}
-      {blocked && !(disabled && providers.length) && <div role="alert" className="space-y-4 text-center text-muted">
+      {blocked && !(disabled && alternatives) && <div role="alert" className="space-y-4 text-center text-muted">
         <p>{blocked}</p>
         {siteError && <button type="button" className="ui-button text-fg" onClick={() => window.location.reload()}>{t('重新加载', 'Reload')}</button>}
       </div>}
@@ -368,11 +381,14 @@ export default function Auth({ oauth, onConsumed }: { oauth?: OAuthReturn; onCon
           {action}{busy === 'submit' ? <LoaderCircle className="animate-spin" size={16} /> : <ArrowRight size={16} />}
         </button>
       </form>}
-      {providers.length > 0 && <div role="group" aria-label={t('第三方登录', 'Other sign-in methods')}>
+      {alternatives && <div role="group" aria-label={t('第三方登录', 'Other sign-in methods')}>
         {!blocked && <div className="my-5 flex items-center gap-3 text-xs text-muted">
           <hr className="flex-1"/>{t('或', 'or')}<hr className="flex-1"/>
         </div>}
         <div className="grid gap-2.5">
+          {usePasskey && <button type="button" className="ui-button min-h-11 w-full" disabled={!!busy} onClick={signInWithPasskey}>
+            <Fingerprint size={17}/>{t('使用通行密钥登录', 'Sign in with a passkey')}
+          </button>}
           {providers.map(provider => <button key={provider.slug} type="button" className="ui-button min-h-11 w-full"
             disabled={!!busy} onClick={() => startOAuth(provider)}>
             <span className="shrink-0">{providerBusy === provider.slug ? <LoaderCircle className="animate-spin" size={17}/> :

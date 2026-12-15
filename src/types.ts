@@ -1,3 +1,7 @@
+import type { SecurityGateway } from './security-api'
+import type { AccessGateway } from './access-api'
+import type { SettingsGateway } from './settings-api'
+import type { PasskeyFlow } from './passkey'
 import type { ChatSettings, Message } from './chat'
 import type { Tier } from './log-billing'
 
@@ -6,6 +10,14 @@ export type User = {
   username: string
   role?: number
   display_name?: string
+  has_password?: boolean
+  email?: string
+  github_id?: string
+  discord_id?: string
+  oidc_id?: string
+  telegram_id?: string
+  linux_do_id?: string
+  setting?: string | Record<string, unknown>
   quota: number
   used_quota: number
   request_count: number
@@ -37,6 +49,10 @@ export type Site = {
   api_info?: { route?: string; name?: string; description?: string; url: string }[] | string
   log_max_range_days?: number
   quota_per_unit?: number
+  passkey_login?: boolean
+  password_login_encryption_enabled?: boolean
+  quota_remind_enabled?: boolean
+  quota_remind_threshold?: number
   password_login?: boolean
   password_register?: boolean
   github_oauth?: boolean
@@ -74,6 +90,8 @@ export type Site = {
 export type Model = {
   id: string
   provider: string
+  icon?: string
+  vendorIcon?: string
   rates?: {input?: number; output?: number; perRequest?: number}
   priceTiers?: Tier[]
   tiered?: boolean
@@ -224,6 +242,18 @@ export type TopUpInfo = {
   creem: boolean
   products?: Array<{ id: string; name: string; currency: string; price: number; quota: number }>
 }
+export type TopUpRecord = {
+  id: number
+  trade_no: string
+  payment_method: string
+  payment_provider?: string
+  amount: number
+  money: number
+  currency?: string
+  create_time: number
+  complete_time?: number
+  status: string
+}
 export type SubscriptionPlan = {
   id: number
   title: string
@@ -252,6 +282,7 @@ export type Subscription = {
   start_time: number
   end_time: number
   status: string
+  source?: string
   next_reset_time?: number
   upgrade_group?: string
   allow_wallet_overflow?: boolean
@@ -261,7 +292,8 @@ export type SubscriptionSelf = {
   all: Subscription[]
   billing_preference: string
 }
-export interface Gateway {
+export interface Gateway extends SettingsGateway, SecurityGateway, AccessGateway {
+  passkeyLogin(assertion: (flow: PasskeyFlow) => Promise<{flow_token: string; credential: unknown}>): Promise<User>
   status(): Promise<Site>
   notice(): Promise<string>
   models(): Promise<Model[]>
@@ -292,6 +324,7 @@ export interface Gateway {
   usage(start: number, end: number, scope?: LogScope): Promise<UsageSummaryRow[]>
   redeem(code: string): Promise<number>
   topUpInfo(): Promise<TopUpInfo>
+  topUps(page: number, pageSize: number): Promise<{ items: TopUpRecord[]; total: number }>
   quoteTopUp(amount: number, method: string): Promise<number>
   payTopUp(amount: number, method: string): Promise<Checkout>
   payProduct?(id: string): Promise<Checkout>

@@ -21,6 +21,29 @@ function storage() {
   }
 }
 
+test('passkey sign-in stores only the session ID, and cancelled assertions never reach finish', async t => {
+  const store = storage()
+  const api = createGateway(store)
+  const options = { publicKey: { challenge: 'mock-challenge' } }
+  const answer = { flow_token: flow.flow_token, credential: { id: 'mock-id' } }
+  const fetch = mockGateway(t, (path, init) => {
+    assert.equal(init.method, 'POST')
+    if (path === '/api/user/passkey/login/begin') return ok({ ...flow, options })
+    assert.equal(path, '/api/user/passkey/login/finish')
+    assert.deepEqual(JSON.parse(init.body), answer)
+    return ok(signedIn)
+  })
+  await assert.rejects(api.passkeyLogin(async () => { throw new Error('Cancelled') }), /Cancelled/)
+  assert.equal(fetch.mock.callCount(), 1)
+  assert.equal(store.values.size, 0)
+  const result = await api.passkeyLogin(async challenge => {
+    assert.deepEqual(challenge, { ...flow, options })
+    return answer
+  })
+  assert.deepEqual(result, user)
+  assert.deepEqual([...store.values], [['ridns.session', 'sid:example-session']])
+})
+
 test('public provider flags, login intent, callback encoding and cookie-based session restore', async t => {
   const store = storage()
   const providers = {

@@ -41,6 +41,35 @@ test('demo quotes discount payment only and credits the selected amount locally'
   assert.deepEqual(reloaded, { ...user, quota: user.quota + 50 * quota_per_unit })
 })
 
+test('demo top-up history keeps discounted orders per user, paginates and uses a 30-day window', async t => {
+  let time = 1780000000
+  t.mock.method(Date, 'now', () => time * 1000)
+  const api = createDemo()
+  await api.login('demo', 'demo123456')
+  const seed = await api.topUps(1, 10)
+  assert.ok(seed.items.some(row => row.status === 'expired'))
+  await api.register({ username: 'buyer', password: 'password' })
+  await api.login('buyer', 'password')
+  await api.redeem('RIDNS-DEMO')
+  await assert.rejects(api.payTopUp(-1, 'demo'))
+  assert.deepEqual(await api.topUps(1, 10), { items: [], total: 0 })
+  await api.payTopUp(50, 'demo')
+  await api.payTopUp(5, 'demo')
+  const first = await createDemo().topUps(1, 1)
+  const second = await createDemo().topUps(2, 1)
+  assert.equal(first.total, 2)
+  assert.equal(first.items[0].amount, 5)
+  assert.notEqual(first.items[0].trade_no, second.items[0].trade_no)
+  assert.equal(second.items[0].amount, 50)
+  assert.equal(second.items[0].money, 47.5)
+  assert.equal(second.items[0].status, 'success')
+  assert.equal(second.items[0].currency, 'USD')
+  await api.login('demo', 'demo123456')
+  assert.deepEqual(await api.topUps(1, 10), seed)
+  time += 30 * 86400 + 1
+  assert.deepEqual(await createDemo().topUps(1, 10), { items: [], total: 0 })
+})
+
 test('invalid top-ups and failed purchases leave the wallet and subscription history intact', async () => {
   const api = createDemo()
   await assert.rejects(api.payTopUp(5, 'demo'))

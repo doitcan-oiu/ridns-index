@@ -2,20 +2,18 @@ import { Link } from 'react-router-dom'
 import { Boxes } from 'lucide-react'
 import { useApp } from './app-context'
 import { useI18n } from './i18n'
+import { modelIconKey } from './model-icon'
+import type { Model } from './types'
 
 const assets = import.meta.glob<string>(
-  '/node_modules/@lobehub/icons-static-svg/icons/{openai,claude,anthropic,deepseek,gemini,zhipu,minimax,bytedance,qwen,xai,meta,mistral,moonshot,doubao,perplexity,cohere,stability,alibaba,baidu,volcengine}{,-color}.svg',
+  '/node_modules/@lobehub/icons-static-svg/icons/{openai,claude,anthropic,deepseek,gemini,zhipu,minimax,bytedance,qwen,xai,meta,mistral,moonshot,doubao,perplexity,cohere,stability,alibaba,baidu,volcengine,wenxin,spark,hunyuan,cloudflare,ai360,yi,jina,ollama,kling,jimeng,vidu,azureai,google,aws,kimi,grok,zai,midjourney,flux,sora,openrouter,chatglm,ideogram,suno,nvidia}{,-color}.svg',
   { query: '?url', import: 'default', eager: true },
 )
 const icons = Object.fromEntries(Object.entries(assets).map(([key, value]) => [key.split('/').pop()!.slice(0,-4), value]))
-const vendors: [RegExp, string][] = [
-  [/openai|gpt/i,'openai'], [/anthropic|claude/i,'claude'], [/google|gemini/i,'gemini'],
-  [/deepseek|深度求索/i,'deepseek'], [/智谱|glm|zhipu|z\.ai/i,'zhipu'], [/minimax|稀宇/i,'minimax'],
-  [/byte|字节|seedance/i,'bytedance'], [/qwen|阿里|千问/i,'qwen'], [/grok|xai/i,'xai'],
-  [/kimi|月之暗面|moonshot/i,'moonshot'], [/meta|llama/i,'meta'],
-]
-export function ProviderIcon({ name, size = 20, mono = false }: { name: string; size?: number; mono?: boolean }) {
-  const vendor = vendors.find(([pattern]) => pattern.test(name))?.[1] || name.toLowerCase()
+const available = new Set(Object.keys(icons).map(key => key.replace(/-color$/, '')))
+export function ProviderIcon({ name, model, size = 20, mono = false }: { name: string; model?: Model; size?: number; mono?: boolean }) {
+  const vendor = modelIconKey(name, available, model)
+  if (!vendor) return <Boxes size={size} aria-hidden />
   const color = !mono && icons[vendor + '-color']
   const src = color || icons[vendor]
   if (!src) return <Boxes size={size} aria-hidden />

@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { ArrowUpRight, Check, House, LoaderCircle, Menu, Monitor, PanelLeft, X } from 'lucide-react'
 import { api, isDemo, RateLimitError } from './api'
+import { completeBindingPopup } from './binding-popup'
 import { consumeOAuth, type OAuthReturn } from './oauth'
 import { AppContext, useApp } from './app-context'
 import { Brand } from './Brand'
@@ -224,7 +225,7 @@ function App() {
   const [catalogOwner, setCatalogOwner] = useState<number>()
   const owner = user?.id ?? 0
   const needsCatalog = home || /^\/(models|docs)(\/|$)/.test(pathname) ||
-    (!!user && /^\/console\/(keys|chat)(\/|$)/.test(pathname))
+    (!!user && /^\/console\/(keys|chat|logs)(\/|$)/.test(pathname))
   const [notification, setNotification] = useState('')
   const timer = useRef<number>(0)
   const latest = useRef(0)
@@ -332,4 +333,8 @@ function App() {
   </AppContext.Provider>
 }
 
-createRoot(document.getElementById('root')!).render(<BrowserRouter><App /></BrowserRouter>)
+if (!completeBindingPopup()) {
+  createRoot(document.getElementById('root')!).render(<BrowserRouter><App /></BrowserRouter>)
+} else {
+  document.getElementById('root')!.textContent = translate('请返回原窗口继续操作。', 'Return to the original window to continue.')
+}

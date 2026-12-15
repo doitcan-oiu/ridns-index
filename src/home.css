@@ -6,7 +6,7 @@
   overflow-x: clip;
   --gutter: clamp(24px, 6.4vw, 120px);
   --glow: #ff6a2b;
-  --face: "Instrument Serif", Georgia, serif;
+  --face: "Instrument Serif", Georgia, var(--font-cjk), serif;
   --edge: #a0acc425;
   --dim: #a6a7ae;
   --orange: #ff9a66;
@@ -120,7 +120,7 @@
 .logo-set { flex: none; min-width: 100vw; justify-content: space-around; }
 .logo-set a { gap: 10px; padding: 6px clamp(30px,3.2vw,62px); color: #a5a8b0; font-size: clamp(21px,1.9vw,30px); font-weight: 570; letter-spacing: -.04em; }
 .logo-set a:hover { color: #fff; }
-.logo-set a:nth-child(2) { font-family: Georgia,serif; font-weight: 500; letter-spacing: -.03em; }
+.logo-set a:nth-child(2) { font-family: Georgia, var(--font-cjk), serif; font-weight: 500; letter-spacing: -.03em; }
 .logo-set a:nth-child(3) { font-weight: 450; }
 .logo-mask:hover .logo-belt { animation-play-state: paused; }
 .logo-mask:has(:focus-visible) { mask: none; }

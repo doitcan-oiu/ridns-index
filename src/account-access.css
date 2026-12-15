@@ -1,0 +1,36 @@
+.access-token > .settings-actions { flex: none; }
+@container (max-width: 680px) {
+  .settings-row.access-token { align-items: stretch; flex-direction: column; }
+  .access-tokens :is(.settings-row, .settings-head) > .settings-actions { justify-content: flex-start; }
+}
+@container (max-width: 490px) {
+  .settings-row.access-session { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 8px; }
+  .access-session > div { display: contents; }
+  .access-session > button { grid-column: 2; grid-row: 1; }
+  .access-session p { grid-column: 1 / -1; }
+}
+@container (max-width: 358px) {
+  .access-tokens :is(.settings-row, .settings-head) > .settings-actions svg { display: none; }
+  .settings-shell .access-tokens :is(.settings-row, .settings-head) button { padding-inline: 8px; }
+}
+
+.access-records { container-type: inline-size; }
+.access-record + .access-record { border-top: 1px solid var(--color-line); }
+.access-record summary {
+  display: grid; grid-template-columns: 14px 42px minmax(0, 1fr) auto; align-items: center;
+  padding: 12px; gap: 8px; font-size: 12px; overflow-wrap: anywhere;
+}
+.access-record summary::-webkit-details-marker { display: none; }
+.access-record summary:focus-visible { outline-offset: -2px; }
+.access-record summary:hover, .access-record[open] { background: var(--cs-tint); }
+.access-record[open] svg { transform: rotate(90deg); }
+.access-record time, .access-record svg, .access-record dt { color: var(--color-muted); }
+.access-record dl {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 15px; font-size: 12px;
+  padding: 0 14px 14px 34px; overflow-wrap: anywhere;
+}
+@container (max-width: 490px) {
+  .access-record summary { grid-template-columns: 14px 42px minmax(0, 1fr); gap: 4px 8px; }
+  .access-record time { grid-column: 3; }
+  .access-record dl { padding-left: 14px; }
+}

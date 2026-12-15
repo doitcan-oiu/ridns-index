@@ -72,7 +72,7 @@ export function renderBadge({ name, link, kind, size, theme, language }: BadgeOp
   const display = address.length > limit ? address.slice(0, limit - 9) + '…' + address.slice(-8) : address
   const logoSize = og ? 40 : compact ? 34 : 30
   const y = og ? 30 : 16
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${w} ${h}" fill="none" font-family="Arial, PingFang SC, Microsoft YaHei, sans-serif" role="img">
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${w} ${h}" fill="none" font-family="Arial, Noto Sans SC, PingFang SC, Microsoft YaHei, sans-serif" role="img">
   <title>${escape(title)} · ${description}</title>
   <rect width="${w}" height="${h}" fill="${bg}"/>
   <rect x=".5" y=".5" width="${w - 1}" height="${h - 1}" stroke="${line}"/>

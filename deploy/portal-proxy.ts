@@ -10,10 +10,15 @@ const reads = new Set([
   // Read-only logs and usage summaries. New API applies AdminAuth.
   'log/', 'log/stat', 'task', 'data/', 'data/perf-metrics/summary',
   'subscription/plans', 'subscription/self',
+  'user/topup/self', 'user/oauth/bindings', 'user/sessions', 'user/access_tokens', 'user/access_tokens/catalog',
+  'audit/self', 'user/2fa/status', 'user/passkey', 'verify/methods',
 ])
 const posts = new Set([
   'oauth/state', 'user/login', 'user/login/2fa', 'user/register', 'user/auth/refresh', 'user/auth/logout',
   'user/aff_transfer', 'user/topup', 'user/creem/pay', 'token/',
+  'verify', 'oauth/email/bind', 'oauth/email/bind/start', 'oauth/email/bind/resend',
+  'user/sessions/revoke-others', 'user/access_tokens', 'user/2fa/setup', 'user/2fa/enable', 'user/2fa/disable',
+  'user/2fa/backup_codes',
 ])
 
 export function isPortalRequest(method: string, path: string) {
@@ -24,10 +29,15 @@ export function isPortalRequest(method: string, path: string) {
   switch (method) {
     case 'GET': return reads.has(route) || /^task\/[A-Za-z0-9_~-][A-Za-z0-9._~-]{0,190}\/artifacts$/.test(route)
     case 'POST': return posts.has(route) || /^token\/\d+\/key$/.test(route) ||
+      /^user\/passkey\/(login|register|verify)\/(begin|finish)$/.test(route) ||
       /^user\/(?:(?:stripe|waffo|waffo-pancake)\/)?(?:amount|pay)$/.test(route) ||
       /^subscription\/(?:balance|epay|stripe|creem|waffo-pancake)\/pay$/.test(route)
-    case 'PUT': return route === 'token/'
-    case 'DELETE': return /^token\/\d+$/.test(route)
+    case 'PUT': return ['token/', 'user/setting', 'user/self'].includes(route)
+    case 'PATCH': return /^user\/access_tokens\/[1-9]\d*$/.test(route)
+    case 'DELETE': return /^token\/\d+$/.test(route) ||
+      ['user/self', 'user/passkey', 'user/access_tokens/legacy'].includes(route) ||
+      /^user\/(access_tokens|oauth\/bindings)\/[1-9]\d*$/.test(route) ||
+      /^user\/sessions\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(route)
     default: return false
   }
 }

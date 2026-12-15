@@ -1,0 +1,6 @@
+@container (max-width: 500px) {
+  .settings-row.security-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 10px; }
+  .security-row > div { display: contents; }
+  .security-row > button { grid-area: 1 / 2; }
+  .security-row p { grid-column: 1 / -1; }
+}
