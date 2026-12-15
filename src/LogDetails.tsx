@@ -1,13 +1,14 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ChartNoAxesColumn, Check, Copy, ReceiptText, Route, X } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { ChartNoAxesColumn, Check, Copy, ReceiptText, Route, UserRound, X } from 'lucide-react'
+import { api } from './api'
 import { useApp } from './app-context'
 import { ProviderIcon } from './Brand'
 import { TaskResults } from './TaskResults'
-import { useFormats } from './console-ui'
+import { Feedback, useCurrency, useFormats, useResource } from './console-ui'
 import { useI18n } from './i18n'
 import { logBilling, type LogBilling, type LogRates } from './log-billing'
 import type { logMetadata, logTiming } from './log-metadata'
-import type { LogEntry, TaskEntry } from './types'
+import type { LogEntry, TaskEntry, User } from './types'
 import './log-details.css'
 
 type Values = Record<string, string | undefined>
@@ -110,6 +111,8 @@ function GeneralDetails({ row, masked }: { row: GeneralRow; masked: boolean }) {
   const { count } = useFormats()
   const { entry, values, meta, timing } = row
   const usage = entry.type === 2
+  const error = entry.type === 5
+  const message = error ? entry.content || values.event : values.event || entry.content
   const num = (n?: number) => n ? count.format(n) : undefined
   const sensitive = (value?: string) => masked && value ? '••••' : value
   const identifier = (value: string | undefined, label: string) =>
@@ -134,6 +137,10 @@ function GeneralDetails({ row, masked }: { row: GeneralRow; masked: boolean }) {
     { name: t('输出速度', 'Throughput'), value: values.tps && values.tps + ' TPS', streamOnly: true },
   ].filter(item => !item.streamOnly || entry.is_stream === true)
   return <>
+    {!usage && <section>
+      <h3>{error ? t('错误信息', 'Error message') : t('操作内容', 'Activity')}</h3>
+      <div className="ld-content">{sensitive(message) || t('未提供操作说明', 'No description provided')}</div>
+    </section>}
     {entry.model_name && <div className="ld-model">
       <ProviderIcon name={entry.model_name} model={models.find(m => m.id === entry.model_name)} size={23} />
       <strong>{entry.model_name}</strong>
@@ -147,11 +154,12 @@ function GeneralDetails({ row, masked }: { row: GeneralRow; masked: boolean }) {
     </dl>}
     <div className={hasTokens ? 'ld-columns' : undefined}>
       <section className="ld-request">
-        <h3><Route size={15} />{t('请求信息', 'Request details')}</h3>
+        <h3><Route size={15} />{usage || error ? t('请求信息', 'Request details') : t('操作信息', 'Activity details')}</h3>
         <Fields rows={[
           [t('请求 ID', 'Request ID'), identifier(entry.request_id, t('复制请求 ID', 'Copy request ID'))],
           [t('上游请求 ID', 'Upstream ID'), identifier(entry.upstream_request_id, t('复制上游请求 ID', 'Copy upstream ID'))],
           [t('用户', 'User'), sensitive(values.user)],
+          [entry.type === 6 ? t('退回额度', 'Refunded credit') : t('充值额度', 'Top-up credit'), sensitive(values.credit)],
           [t('渠道', 'Channel'), meta.channelId],
           [t('令牌', 'API key'), sensitive(values.token)],
           [t('分组', 'Group'), values.group],
@@ -176,7 +184,7 @@ function GeneralDetails({ row, masked }: { row: GeneralRow; masked: boolean }) {
       </section>}
     </div>
     {usage && <Billing info={logBilling(meta.other)} />}
-    {entry.content && <section>
+    {usage && entry.content && <section>
       <h3>{t('日志内容', 'Log message')}</h3>
       <div className="ld-content">{sensitive(entry.content)}</div>
     </section>}
@@ -202,7 +210,9 @@ function TaskDetails({ values, masked }: { values: Values; masked: boolean }) {
   </>
 }
 
-export function LogDetails({ row, masked, close }: { row: LogRow; masked: boolean; close: () => void }) {
+function LogDialog({ title, status, failed, time, profile, close, children }: {
+  title: string; status?: string; failed?: boolean; time?: string; profile?: boolean; close: () => void; children: ReactNode
+}) {
   const { t } = useI18n()
   const dialog = useRef<HTMLDialogElement>(null)
   useEffect(() => {
@@ -210,23 +220,66 @@ export function LogDetails({ row, masked, close }: { row: LogRow; masked: boolea
     element.showModal()
     return () => element.close()
   }, [])
-  const { values } = row
-  const general = 'meta' in row
-  const failed = general ? row.entry.type === 5 : row.entry.status === 'FAILURE'
-  return <dialog className="lg-detail" aria-labelledby="lg-detail-title" ref={dialog}
+  return <dialog className={profile ? 'lg-detail ld-profile' : 'lg-detail'} aria-labelledby="lg-detail-title" ref={dialog}
     onCancel={event => { event.preventDefault(); close() }}
     onClick={event => { if (event.target === event.currentTarget) close() }}>
     <div className="ld-header">
-      <h2 id="lg-detail-title">{general ? t('日志详情', 'Log details') : t('任务详情', 'Task details')}</h2>
-      <span data-error={failed}>{general ? values.kind : values.status}</span>
-      {values.time && <time>{values.time}</time>}
+      <h2 id="lg-detail-title">{title}</h2>
+      {status && <span data-error={failed}>{status}</span>}
+      {time && <time>{time}</time>}
       <button className="ui-icon" type="button" aria-label={t('关闭', 'Close')} onClick={close}><X size={18}/></button>
     </div>
-    <div className="ld-body" tabIndex={0}>
-      {general ? <GeneralDetails row={row} masked={masked} /> : <>
-        <TaskResults task={row.entry} masked={masked} />
-        <TaskDetails values={values} masked={masked} />
-      </>}
-    </div>
+    <div className="ld-body" tabIndex={0}>{children}</div>
   </dialog>
+}
+
+export function LogDetails({ row, masked, close }: { row: LogRow; masked: boolean; close: () => void }) {
+  const { t } = useI18n()
+  const { values } = row
+  const general = 'meta' in row
+  return <LogDialog title={general ? t('日志详情', 'Log details') : t('任务详情', 'Task details')}
+    status={general ? values.kind : values.status} time={values.time} close={close}
+    failed={general ? row.entry.type === 5 : row.entry.status === 'FAILURE'}>
+    {general ? <GeneralDetails row={row} masked={masked} /> : <>
+      <TaskResults task={row.entry} masked={masked} />
+      <TaskDetails values={values} masked={masked} />
+    </>}
+  </LogDialog>
+}
+
+export function LogUserDetails({ viewer, id, close }: { viewer: User; id: number; close: () => void }) {
+  const { t } = useI18n()
+  const { amount } = useCurrency()
+  const { dateTime, count } = useFormats()
+  const { value: user, error, retry } = useResource(useCallback(() => api.logUser(viewer, id), [viewer, id]))
+  const status = user?.status === 1 ? t('已启用', 'Enabled') : user?.status === 2 ? t('已禁用', 'Disabled') : undefined
+  const role = user?.role === 100 ? t('超级管理员', 'Root') : user?.role === 10 ? t('管理员', 'Administrator')
+    : user?.role === 1 ? t('普通用户', 'User') : undefined
+  const date = (seconds?: number) => seconds && seconds > 0 && seconds <= 253402300799
+    ? dateTime.format(seconds * 1000) : undefined
+  return <LogDialog title={t('用户信息', 'User profile')} status={status} failed={user?.status === 2} profile close={close}>
+    {!user ? <Feedback error={error} retry={retry} /> : <>
+      <div className="ld-user">
+        <UserRound size={22} aria-hidden />
+        <div>
+          <strong>{user.username}</strong>
+          <div>UID <CopyText label={t('复制用户 ID', 'Copy user ID')} text={String(user.id)}/></div>
+        </div>
+        {role && <span>{role}</span>}
+      </div>
+      <dl className="ld-metrics">
+        <div><dt>{t('可用余额', 'Balance')}</dt><dd>{user.quota == null ? '—' : amount(user.quota)}</dd></div>
+        <div><dt>{t('累计消费', 'Total spent')}</dt><dd>{user.used_quota == null ? '—' : amount(user.used_quota)}</dd></div>
+        <div><dt>{t('请求次数', 'Requests')}</dt><dd>{user.request_count == null ? '—' : count.format(user.request_count)}</dd></div>
+      </dl>
+      <Fields rows={[
+        [t('显示名称', 'Display name'), user.display_name || '—'],
+        [t('账户分组', 'Account group'), user.group || '—'],
+        [t('邮箱', 'Email'), user.email === '' ? t('未绑定', 'Not linked') : user.email || '—'],
+        [t('注册时间', 'Registered'), date(user.created_at)],
+        [t('最近登录', 'Last sign-in'), user.last_login_at === 0 ? t('暂无记录', 'No record') : date(user.last_login_at)],
+        [t('备注', 'Notes'), user.remark],
+      ]} />
+    </>}
+  </LogDialog>
 }

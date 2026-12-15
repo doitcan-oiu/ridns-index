@@ -1,8 +1,32 @@
-import type { LogEntry, LogScope, User } from './types'
+import { translate as t } from './language.ts'
+import type { LogEntry, LogScope, LogUser, User } from './types'
 
 // New API checks AdminAuth on each site-wide read. Unknown roles stay on /self.
 export function canViewAllLogs(user: User | null) {
   return user?.role === 10 || user?.role === 100
+}
+
+export function logUserId(viewer: User | null, row: Pick<LogEntry, 'user_id'>, scope: LogScope, masked: boolean) {
+  if (masked || !viewer || !canViewAllLogs(viewer)) return
+  // Only the personal endpoint guarantees ownership when the ID is absent.
+  const id = row.user_id ?? (scope === 'self' ? viewer.id : undefined)
+  if (!id || !Number.isSafeInteger(id) || id < 1 || (scope === 'self' && id !== viewer.id)) return
+  return id
+}
+
+// Keep only the fields displayed in the profile. Account settings can contain secrets.
+export function logUserProfile(id: number, data: LogUser): LogUser {
+  if (data?.id !== id || typeof data.username !== 'string' || !data.username.trim()) {
+    throw new Error(t('用户信息与日志不符或不完整。', 'The user profile is incomplete or does not match the log.'))
+  }
+  const profile: LogUser = { id, username: data.username }
+  for (const key of ['display_name', 'email', 'group', 'remark'] as const) {
+    if (typeof data[key] === 'string') profile[key] = data[key]
+  }
+  for (const key of ['role', 'status', 'quota', 'used_quota', 'request_count', 'created_at', 'last_login_at'] as const) {
+    if (Number.isFinite(data[key])) profile[key] = data[key]
+  }
+  return profile
 }
 
 export function logOwner(row: Pick<LogEntry, 'username' | 'user_id'>, scope: LogScope, viewer?: string) {

@@ -5,10 +5,11 @@ import { createSettings, validateState } from './settings-api.ts'
 import type { PasskeyFlow } from './passkey'
 import { languageSettings, translate as t } from './language.ts'
 import { displayKey, maskedKey, tokenNamePattern } from './token.ts'
-import type { Gateway, GroupPerformance, LogEntry, LogFilters, LogScope, LogStats, Model, ModelGroup, OAuthState, Site, TaskEntry, Token, User } from './types'
+import type { Gateway, GroupPerformance, LogEntry, LogFilters, LogScope, LogStats, LogUser, Model, ModelGroup, OAuthState, Site, TaskEntry, Token, User } from './types'
 import { validProvider } from './oauth.ts'
 import { priceFor, type Rate } from './pricing.ts'
 import { readTiers } from './log-billing.ts'
+import { canViewAllLogs, logUserProfile } from './log-metadata.ts'
 import { createDemo } from './demo.ts'
 import { createWallet } from './wallet-api.ts'
 import { chatBody, readCompletion, requireChatGroup } from './chat.ts'
@@ -744,6 +745,14 @@ export function createGateway(storage = globalThis.window?.localStorage): Gatewa
       })
       const { data } = await current<Page<LogEntry>>(path)
       return { items: data.items ?? [], total: data.total }
+    },
+    async logUser(viewer, id) {
+      if (!canViewAllLogs(viewer) || !Number.isSafeInteger(id) || id < 1) {
+        throw new Error(t('无法查看该用户信息。', 'This user profile is unavailable.'))
+      }
+      // New API restricts the admin route to lower roles, so read our own profile via /self.
+      const { data } = await accountRequest<LogUser>(id === viewer.id ? '/user/self' : '/user/' + id)
+      return logUserProfile(id, data)
     },
     async logStats(filters = {}, scope = 'self') {
       const path = query(scope === 'all' ? '/log/stat' : '/log/self/stat', logParams(filters, scope))

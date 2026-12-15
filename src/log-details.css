@@ -17,7 +17,7 @@ html:has(.lg-detail[open]) { overflow: hidden; }
 .ld-header > span::before { content: ''; width: 5px; height: 5px; background: currentColor; }
 .ld-header > span[data-error=true] { color: #ff8888; }
 .ld-header time { margin-left: auto; color: var(--color-muted); font: 12px var(--font-mono); }
-.ld-header > span + button { margin-left: auto; }
+.ld-header > :is(h2, span) + button { margin-left: auto; }
 .ld-body {
   overflow-y: auto; overscroll-behavior: contain; padding: 20px var(--ld-space) var(--ld-space);
   display: flex; flex-direction: column; gap: 20px; scrollbar-width: thin;
@@ -62,6 +62,16 @@ html:has(.lg-detail[open]) { overflow: hidden; }
 .ld-copy button:hover { color: var(--color-fg); background: var(--cs-inset); }
 .ld-copy [role=status] { color: var(--cs-positive); font: 12px/18px var(--font-sans); flex-basis: 100%; }
 .ld-copy [role=status]:empty { display: none; }
+.ld-profile { max-width: 540px; }
+.ld-user { display: flex; align-items: center; gap: 12px; }
+.ld-user > svg { flex: none; width: 44px; height: 44px; padding: 11px; background: var(--cs-inset); color: var(--color-muted); }
+.ld-user > div { min-width: 0; }
+.ld-user strong { font-size: 18px; font-weight: 560; }
+.ld-user > div > div { display: flex; align-items: baseline; gap: 6px; color: var(--color-muted); font: 12px/20px var(--font-mono); }
+.ld-user > span { flex: none; margin-left: auto; font-size: 12px; color: var(--color-muted); }
+.ld-profile .ld-metrics > div:first-child dd { color: var(--cs-positive); }
+.ld-profile .ld-fields { gap: 12px; }
+.ld-profile .ld-fields dd { text-align: right; font: 450 13px/1.6 var(--font-sans); }
 .ld-content { white-space: pre-wrap; padding: 12px; background: var(--cs-base); }
 .ld-billing { border-top: 1px solid var(--color-line); padding-top: 17px; }
 .ld-billing .ld-fields { display: flex; flex-wrap: wrap; gap: 7px 24px; }
@@ -79,7 +89,8 @@ html:has(.lg-detail[open]) { overflow: hidden; }
 .ld-tiers b { padding: 2px 6px; margin-left: 8px; color: var(--cs-positive); background: #37c28e20; font: 520 11px var(--font-sans); }
 .ld-tiers tbody small { display: block; font: 11px/1.5 var(--font-sans); color: var(--color-muted); margin-top: 3px; }
 @media (max-width: 740px) {
-  .lg-detail { --ld-space: 16px; width: calc(100% - 24px); max-width: 100%; max-height: calc(100dvh - 32px); }
+  .lg-detail { --ld-space: 16px; width: calc(100% - 24px); max-height: calc(100dvh - 32px); }
+  .lg-detail:not(.ld-profile) { max-width: 100%; }
   .ld-body { padding-block: 16px; gap: 16px; }
   .ld-metrics > div { padding: 11px; }
   .ld-metrics dd { font-size: 15px; }
@@ -105,6 +116,8 @@ html:has(.lg-detail[open]) { overflow: hidden; }
   .ld-metrics { grid-auto-flow: row; grid-template-columns: 1fr 1fr; }
   .ld-metrics > div:nth-child(3) { border-left: 0; }
   .ld-metrics > div:nth-child(n+3) { border-top: 1px solid var(--color-line); }
+  .ld-profile .ld-metrics > div:last-child { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; }
+  .ld-profile .ld-metrics > div:last-child dd { margin-top: 0; }
   .ld-billing .ld-fields { display: grid; }
   .ld-billing .ld-fields > div { display: grid; }
 }

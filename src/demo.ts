@@ -5,7 +5,7 @@ import { translate as t } from './language.ts'
 import { requireChatGroup, validateChatSettings } from './chat.ts'
 import { inviterRewardKey } from './referral-rewards.ts'
 import { maskedKey, tokenNamePattern } from './token.ts'
-import { logMetadata } from './log-metadata.ts'
+import { canViewAllLogs, logMetadata, logUserProfile } from './log-metadata.ts'
 import type { Gateway, LogEntry, LogFilters, Model, Subscription, SubscriptionPlan, TaskEntry, Token, TopUpRecord, User } from './types'
 
 // Offline fixtures only. Real requests never fall back to demo data.
@@ -600,6 +600,11 @@ export function createDemo(): Gateway {
         (!filters.upstream_request_id || row.upstream_request_id === filters.upstream_request_id)
       ), p, size)
       return { ...result, items: result.items.map(row => ({ ...row, token_name: demoKeyName(row.token_name) })) }
+    },
+    async logUser(_, id) {
+      const user = viewer()
+      if (!canViewAllLogs(user) || id !== user.id) throw new Error(t('无法查看该用户信息。', 'This user profile is unavailable.'))
+      return logUserProfile(id, user)
     },
     async logStats(filters = {}) {
       const stats = { quota: 0, rpm: 0, tpm: 0 }

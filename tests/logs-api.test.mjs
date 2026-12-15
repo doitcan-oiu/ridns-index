@@ -4,7 +4,7 @@ import { mockGateway } from './mock-gateway.mjs'
 import { createGateway } from '../src/api.ts'
 import { loadUsage } from '../src/console-usage.ts'
 import { logBilling } from '../src/log-billing.ts'
-import { canViewAllLogs, logMetadata, logOwner, logTiming } from '../src/log-metadata.ts'
+import { canViewAllLogs, logMetadata, logOwner, logTiming, logUserId } from '../src/log-metadata.ts'
 import { createDemo } from '../src/demo.ts'
 import { setLanguage } from '../src/language.ts'
 
@@ -59,6 +59,56 @@ test('only New API admin and root roles enable the all-user view, never a userna
   assert.equal(logOwner({ username: '', user_id: 7 }, 'all', 'admin'), '#7')
   assert.equal(logOwner({}, 'all', 'admin'), undefined)
   assert.equal(logOwner({}, 'self', 'admin'), 'admin')
+})
+
+test('profile links require an admin, a visible identity and an unambiguous log owner', () => {
+  const viewer = { id: 9, role: 10 }
+  const row = { id: 73, user_id: 24, username: 'alice' }
+  for (const role of [1, 0, undefined, '10']) {
+    assert.equal(logUserId({ ...viewer, role }, row, 'all', false), undefined)
+  }
+  assert.equal(logUserId(null, row, 'all', false), undefined)
+  assert.equal(logUserId(viewer, row, 'all', true), undefined)
+  assert.equal(logUserId(viewer, row, 'all', false), 24)
+  assert.equal(logUserId({ ...viewer, role: 100 }, { user_id: 7 }, 'all', false), 7)
+  assert.equal(logUserId(viewer, row, 'self', false), undefined)
+  assert.equal(logUserId(viewer, {}, 'self', false), 9)
+  assert.equal(logUserId(viewer, { username: 'alice', id: 24 }, 'all', false), undefined)
+  for (const user_id of [0, -1, 1.5, '2', '2/keys', Number.MAX_SAFE_INTEGER + 1]) {
+    assert.equal(logUserId(viewer, { user_id }, 'all', false), undefined)
+  }
+})
+
+test('only the requested user is read on demand, with the active session and a limited set of fields', async t => {
+  const viewer = { id: 9, username: 'viewer', role: 10 }
+  const profile = { id: 24, username: 'alice', display_name: 'Alice', group: 'team', email: '', role: 1,
+    quota: 0, used_quota: 250000, request_count: 0, status: 2, created_at: 1700000000, last_login_at: 0, remark: 'test' }
+  const { calls, api } = fixture(t, {
+    '/api/user/24': { ...profile, setting: '{}', access_token: 'ignore', password: 'ignore', github_id: 'ignore' },
+    '/api/user/self': viewer,
+  })
+  await assert.rejects(api.logUser({ ...viewer, role: 1 }, 24))
+  for (const id of [0, -1, 1.5, '2/keys', Number.MAX_SAFE_INTEGER + 1]) await assert.rejects(api.logUser(viewer, id))
+  assert.equal(calls.length, 0)
+  assert.deepEqual(await api.logUser(viewer, 24), profile)
+  assert.deepEqual(await api.logUser(viewer, 9), viewer)
+  assert.deepEqual(calls.map(c => c.path), ['/api/user/24', '/api/user/self'])
+  assert.ok(calls.every(c => c.options.method === 'GET' && c.options.headers['New-Api-User'] === '9'))
+})
+
+test('profile lookups reject permission errors and wrong IDs without substituting another profile', async t => {
+  const viewer = { id: 9, role: 10 }
+  const { calls, api } = fixture(t, {
+    '/api/user/21': Response.json({ success: false, message: 'Denied' }, { status: 403 }),
+    '/api/user/22': Response.json({ success: false, message: 'Same role' }),
+    '/api/user/23': { id: 9, username: 'viewer' },
+    '/api/user/24': { id: 24, username: '' },
+  })
+  await assert.rejects(api.logUser(viewer, 21), { status: 403, message: 'Denied' })
+  await assert.rejects(api.logUser(viewer, 22), { message: 'Same role' })
+  await assert.rejects(api.logUser(viewer, 23))
+  await assert.rejects(api.logUser(viewer, 24))
+  assert.deepEqual(calls.map(c => c.path), ['/api/user/21', '/api/user/22', '/api/user/23', '/api/user/24'])
 })
 
 test('admin usage view scopes logs, statistics and tasks together without changing the personal defaults', async t => {

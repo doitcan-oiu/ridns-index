@@ -103,24 +103,25 @@ export function Heading({ children, description, action }: { children?: ReactNod
 
 const pageSizes = [pageSize, 20, 50, 100].map(n => ({ value: String(n), label: String(n) }))
 
-export function Pager({ label, page, size, total, change }: {
-  label: string; page: number; size: number; total: number; change: (page: number, size: number) => void
+export function Pager({ label, page, size, total, change, busy = false }: {
+  label: string; page: number; size: number; total: number | undefined; busy?: boolean; change: (page: number, size: number) => void
 }) {
   const { t } = useI18n()
   const { count } = useFormats()
-  const last = Math.max(1, Math.ceil(total / size))
+  const last = Math.max(1, Math.ceil((total ?? 0) / size))
+  const totalLabel = total == null ? '—' : count.format(total)
   const sizeLabel = t('每页行数', 'Rows per page')
   return <nav className="cs-pager" aria-label={label}>
-    <span className="cs-pager-count" aria-live="polite">{t('共 ' + count.format(total) + ' 条', count.format(total) + (total === 1 ? ' result' : ' results'))}</span>
+    <span className="cs-pager-count" aria-live="polite">{t('共 ' + totalLabel + ' 条', totalLabel + (total === 1 ? ' result' : ' results'))}</span>
     <div className="cs-pager-size">{sizeLabel}
-      <Select label={sizeLabel} options={pageSizes} value={String(size)} matchWidth onChange={v => change(1, Number(v))} />
+      <Select label={sizeLabel} options={pageSizes} value={String(size)} matchWidth disabled={busy} onChange={v => change(1, Number(v))} />
     </div>
     <div className="cs-pager-pages">
-      <span>{page} / {last}</span>
-      <button type="button" disabled={page <= 1} onClick={() => change(1, size)} aria-label={t('首页', 'First page')}><ChevronsLeft/></button>
-      <button type="button" disabled={page <= 1} onClick={() => change(page - 1, size)} aria-label={t('上一页', 'Previous page')}><ChevronLeft/></button>
-      <button type="button" disabled={page >= last} onClick={() => change(page + 1, size)} aria-label={t('下一页', 'Next page')}><ChevronRight/></button>
-      <button type="button" disabled={page >= last} onClick={() => change(last, size)} aria-label={t('末页', 'Last page')}><ChevronsRight/></button>
+      <span>{page} / {total == null ? '—' : last}</span>
+      <button type="button" disabled={busy || page <= 1} onClick={() => change(1, size)} aria-label={t('首页', 'First page')}><ChevronsLeft/></button>
+      <button type="button" disabled={busy || page <= 1} onClick={() => change(page - 1, size)} aria-label={t('上一页', 'Previous page')}><ChevronLeft/></button>
+      <button type="button" disabled={busy || page >= last} onClick={() => change(page + 1, size)} aria-label={t('下一页', 'Next page')}><ChevronRight/></button>
+      <button type="button" disabled={busy || page >= last} onClick={() => change(last, size)} aria-label={t('末页', 'Last page')}><ChevronsRight/></button>
     </div>
   </nav>
 }

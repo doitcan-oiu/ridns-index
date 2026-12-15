@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
-import { AudioLines, ChevronRight, Eye, EyeOff, Filter, FilterX, KeyRound, Layers, RefreshCw, ScrollText, Search, Square, UserRound } from 'lucide-react'
+import { AudioLines, ChevronRight, CircleAlert, Eye, EyeOff, Filter, FilterX, Info, KeyRound, Layers, LogIn, RefreshCw, ScrollText, Search, ShieldCheck, Square, Undo2, UserRound, Wallet } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
 import { api } from './api'
 import { useApp } from './app-context'
@@ -10,27 +10,69 @@ import { LogDateRange, todayRange, type LogRange } from './LogDateRange'
 import { Select } from './Select'
 import type { LogEntry, LogFilters, LogScope, Model, TaskEntry, TaskFilters } from './types'
 import { Columns, defaultHidden, type Column } from './TableColumns'
-import { LogDetails, type LogRow as Row } from './LogDetails'
-import { logMetadata, logOwner, logTiming } from './log-metadata'
+import { LogDetails, LogUserDetails, type LogRow as Row } from './LogDetails'
+import { canViewAllLogs, logMetadata, logOwner, logTiming, logUserId } from './log-metadata'
+import { logContent } from './log-content'
 import './console-logs.css'
 
 type Query = LogRange & LogFilters & TaskFilters
 type SearchField = { key: 'username' | 'model_name' | 'token_name' | 'group' | 'task_id' | 'platform'; label: string }
 type Result = { value?: { items: Row[]; total: number }; error?: string; retry: () => void }
+type PageShape = { total: number; layout: string; widths?: number[]; heights?: number[] }
 type LogView = {
   scope: LogScope; masked: boolean; toggleMask: () => void; toolbar: ReactNode
   size: number; setSize: (size: number) => void
 }
 type LogField = Column & { short?: string }
-type LogColumn = Column & { parts?: [LogField, LogField] }
+type LogColumn = Column & { parts?: [LogField, LogField]; span?: number; withType?: boolean }
+
+// Don't show the last request's rows under a new page or filter before the effect runs.
+function useLogPage<T>(load: () => Promise<{ items: T[]; total: number }>) {
+  const result = useResource(useCallback(async () => ({ load, page: await load() }), [load]), true)
+  const value = result.value?.load === load ? result.value.page : undefined
+  return { ...result, value }
+}
 
 // Keep each field independently selectable even when two share a table column.
 function visibleColumns(columns: LogColumn[], hidden: Set<string>) {
-  return columns.flatMap(column => {
+  return columns.flatMap<LogColumn>(column => {
     if (!column.parts) return hidden.has(column.key) ? [] : [column]
     const parts = column.parts.filter(field => !hidden.has(field.key))
     return parts.length === 2 ? [column] : parts
   })
+}
+
+// In a mixed table, use the contiguous request-only cells for a single readable event summary.
+function eventColumns(columns: LogColumn[], hasModel: boolean, label: string) {
+  const first = columns.findIndex(({ key }) => !['time', 'user', 'identity', 'token', 'kind', 'request'].includes(key)
+    && !(hasModel && ['route', 'model', 'group'].includes(key)))
+  if (first < 0) return columns
+  const tail = columns.filter(({ key }) => key === 'kind' || key === 'request')
+  return [...columns.slice(0, first), {
+    key: 'event', label, span: columns.length - first - tail.length, withType: !tail.some(col => col.key === 'kind'),
+  }, ...tail]
+}
+
+const eventIcons = [ScrollText, Wallet, AudioLines, ShieldCheck, Info, CircleAlert, Undo2, LogIn]
+
+function EventType({ row }: { row: Extract<Row, { meta: unknown }> }) {
+  const Icon = eventIcons[row.entry.type] ?? ScrollText
+  return <span className="lg-event-type" data-type={row.entry.type}><Icon size={14} aria-hidden />{row.values.kind}</span>
+}
+
+function LoadingRows({ columns, count, general, heights }: {
+  columns: LogColumn[]; count: number; general: boolean; heights?: number[]
+}) {
+  return Array.from({ length: count }, (_, i) => <tr key={i} className="lg-loading" aria-hidden
+    data-sized={heights?.[i] != null} style={{ height: heights?.[i] }}>
+    {columns.map(({ key, parts }) => <td key={key} data-col={key}>
+      <div className="lg-placeholder">
+        <span className="cs-skeleton" />
+        {(parts || (general && key === 'time')) && <span className="cs-skeleton" />}
+      </div>
+    </td>)}
+    <td className="lg-open"><span className="cs-skeleton" /></td>
+  </tr>)
 }
 
 function LogMetrics({ filters, scope }: { filters: LogFilters; scope: LogScope }) {
@@ -54,7 +96,9 @@ function LogMetrics({ filters, scope }: { filters: LogFilters; scope: LogScope }
   </div>
 }
 
-function LogValue({ row, field, masked, paired }: { row: Row; field: LogField; masked: boolean; paired: boolean }) {
+function LogValue({ row, field, masked, paired, openUser }: {
+  row: Row; field: LogField; masked: boolean; paired: boolean; openUser?: () => void
+}) {
   const { key, label, short } = field
   const value = row.values[key]
   const conceal = masked && field.private
@@ -73,8 +117,17 @@ function LogValue({ row, field, masked, paired }: { row: Row; field: LogField; m
     {paired && short && <small aria-hidden data-label={label}>{short}</small>}
     {paired && key === 'token' && <KeyRound size={11} aria-hidden />}
     {paired && key === 'group' && <Layers size={12} aria-hidden />}
-    <span>{content}</span>
+    {key === 'user' && value && !conceal && openUser
+      ? <UserLink name={value} open={openUser} />
+      : <span>{content}</span>}
   </span>
+}
+
+function UserLink({ name, open }: { name: string; open: () => void }) {
+  const { t } = useI18n()
+  const label = t('查看用户信息', 'View user profile') + ' · ' + name
+  return <button type="button" className="lg-user-link" aria-haspopup="dialog" aria-label={label} title={label}
+    onClick={event => { event.stopPropagation(); open() }}>{name}</button>
 }
 
 function UserMark({ name }: { name?: string }) {
@@ -88,7 +141,10 @@ function UserMark({ name }: { name?: string }) {
   return <span className="lg-avatar" data-tint={hash % 5} aria-hidden>{initial}</span>
 }
 
-function LogCell({ row, column, masked, model }: { row: Row; column: LogColumn; masked: boolean; model?: Model }) {
+function LogCell({ row, column, masked, model, openUser }: {
+  row: Row; column: LogColumn; masked: boolean; model?: Model; openUser?: () => void
+}) {
+  const { t } = useI18n()
   const streaming = 'meta' in row && row.entry.is_stream === true
   // Use the response-only label on mobile and keep standalone TPS cells aligned on desktop.
   const cell: LogColumn = !streaming && column.key === 'response' && column.parts ? column.parts[0] : column
@@ -98,6 +154,20 @@ function LogCell({ row, column, masked, model }: { row: Row; column: LogColumn; 
   const general = 'meta' in row
   const isModel = key === 'model' || key === 'route'
   const isUser = key === 'user' || key === 'identity'
+  if (general && key === 'kind') {
+    return <td data-col="kind"><EventType row={row}/></td>
+  }
+  if (general && key === 'event') {
+    const message = masked ? '••••' : row.values.event || (row.entry.content
+      ? t('查看日志详情', 'View log details') : t('未提供操作说明', 'No description provided'))
+    return <td data-col="event" colSpan={cell.span}>
+      <div className="lg-event">
+        {cell.withType && <EventType row={row}/>}
+        <span className="lg-message" title={masked ? undefined : message}>{message}</span>
+        {!masked && row.values.credit && <b>{row.values.credit}</b>}
+      </div>
+    </td>
+  }
   if (!general && !isModel && !isUser) {
     const conceal = masked && cell.private
     return <td data-col={key} data-label={label} title={conceal ? undefined : value}>{conceal && value ? '••••' : value || '—'}</td>
@@ -110,7 +180,10 @@ function LogCell({ row, column, masked, model }: { row: Row; column: LogColumn; 
     </td>
   }
   const stack = <div className="lg-stack">
-    {(parts ?? [cell]).map(field => <LogValue key={field.key} row={row} field={field} masked={masked} paired={!!parts} />)}
+    {(parts ?? [cell]).map(field => {
+      if (parts && (isUser || isModel) && !row.values[field.key] && row.values[parts[0].key]) return null
+      return <LogValue key={field.key} row={row} field={field} masked={masked} paired={!!parts} openUser={openUser} />
+    })}
   </div>
   const name = general ? row.entry.model_name : row.values.model
   return <td data-col={key} data-label={label}>
@@ -130,17 +203,26 @@ function LogResults({ view, list, columns, fields, options, choice, filters, app
   choice: 'type' | 'status'; filters: Query; apply: (filters: Query) => void; page: number; go: (page: number) => void
 }) {
   const { t } = useI18n()
-  const { models } = useApp()
+  const { models, user } = useApp()
   const catalog = useMemo(() => new Map(models.map(model => [model.id, model])), [models])
   const [draft, setDraft] = useState(filters)
   const choices = columns.flatMap(column => column.parts ?? [column])
-  const [hidden, setHidden] = useState(() => defaultHidden(choices))
+  const layout = choices.map(field => field.key).join(',')
+  const [preferences, setPreferences] = useState<Record<string, Set<string>>>({})
+  const hidden = preferences[layout] ?? defaultHidden(choices)
   const { scope, masked, toggleMask, size, setSize } = view
-  const frame = useRef<HTMLDivElement>(null)
-  const [selected, setSelected] = useState<Row | null>(null)
+  const [selected, setSelected] = useState<Row | { userId: number } | null>(null)
+  const table = useRef<HTMLTableElement>(null)
+  const [previous, setPrevious] = useState<PageShape>()
   const visible = visibleColumns(columns, hidden)
+  const visibleLayout = visible.map(column => column.key).join(',')
   const general = choice === 'type'
+  const events = general && !!filters.type && filters.type !== 2
   const loading = !list.value && !list.error
+  const shape = loading && previous?.layout === visibleLayout ? previous : undefined
+  const total = list.value?.total ?? previous?.total
+  const remaining = (total ?? 0) - (page - 1) * size
+  const placeholders = total === 0 ? 0 : remaining > 0 ? Math.min(size, remaining) : size
   const refresh = t('刷新日志', 'Refresh logs')
   const privacy = masked ? t('显示敏感信息', 'Show sensitive data') : t('隐藏敏感信息', 'Hide sensitive data')
   const today = todayRange()
@@ -159,14 +241,27 @@ function LogResults({ view, list, columns, fields, options, choice, filters, app
   const pending = queryFor(draft)
   const dirty = differs(pending)
   const filtered = differs(today)
+  // Mobile cards have different heights. Desktop columns are sized by their content.
+  // Measure once per navigation, keeping only dimensions and the result count.
+  function rememberPage() {
+    const el = table.current
+    if (!el?.tHead || !list.value) return
+    const mobile = getComputedStyle(el.tBodies[0]).display === 'block'
+    setPrevious({
+      layout: visibleLayout, total: list.value.total,
+      widths: mobile ? undefined : Array.from(el.tHead.rows[0].cells, cell => cell.getBoundingClientRect().width),
+      heights: mobile ? Array.from(el.tBodies[0].rows, row => row.getBoundingClientRect().height) : undefined,
+    })
+  }
   function changePage(next: number, nextSize: number) {
+    rememberPage()
     go(next)
     setSize(nextSize)
-    if (frame.current && frame.current.getBoundingClientRect().top < 0) frame.current.scrollIntoView()
   }
   function reset() {
     setDraft(today)
     if (filtered) {
+      rememberPage()
       go(1)
       apply(today)
     }
@@ -176,12 +271,12 @@ function LogResults({ view, list, columns, fields, options, choice, filters, app
       ? t('查看所有用户的 API 请求历史、Token 使用情况和消费详情。', 'Review API requests, token usage and spending across all users.')
       : t('查看您的 API 请求历史、Token 使用情况和消费详情。', 'Review your API requests, token usage and spending.')}
       action={<button className="ui-icon" type="button" title={refresh} aria-label={refresh} disabled={loading}
-        onClick={() => apply({ ...filters })}>
+        onClick={() => { rememberPage(); apply({ ...filters }) }}>
         <RefreshCw size={15} className={loading ? 'animate-spin' : ''}/>
       </button>} />
     {view.toolbar}
     {general && <LogMetrics filters={filters} scope={scope}/>}
-    <form className="lg-filters" onSubmit={e => { e.preventDefault(); go(1); apply(pending) }}
+    <form className="lg-filters" onSubmit={e => { e.preventDefault(); rememberPage(); go(1); apply(pending) }}
       onReset={e => { e.preventDefault(); reset() }}>
       <LogDateRange value={draft} onChange={range => setDraft({ ...draft, ...range })}/>
       <Select label={general ? t('日志类型', 'Log type') : t('任务状态', 'Task status')}
@@ -201,24 +296,30 @@ function LogResults({ view, list, columns, fields, options, choice, filters, app
       </button>
       <button type="button" className="lg-hide" aria-pressed={masked} aria-label={privacy} title={privacy}
         onClick={toggleMask}>{masked ? <Eye size={14} /> : <EyeOff size={14} />}</button>
-      <Columns columns={choices} hidden={hidden} change={setHidden} />
+      <Columns columns={choices} hidden={hidden} change={next => setPreferences({ ...preferences, [layout]: next })} />
     </form>
-    <div className="lg-frame" ref={frame} aria-busy={loading}>
+    <div className="lg-frame" aria-busy={loading}>
+      {loading && <span role="status" className="sr-only">{t('正在加载日志', 'Loading logs')}</span>}
       <div className="lg-scroll" tabIndex={0}>
-        <table className={general ? 'lg-general' : undefined} aria-label={general ? t('通用日志', 'General logs') : t('任务日志', 'Task logs')}>
+        <table ref={table} className={general ? 'lg-general' : undefined} data-events={events}
+          style={shape?.widths ? { tableLayout: 'fixed' } : undefined} aria-label={general ? t('通用日志', 'General logs') : t('任务日志', 'Task logs')}>
           <thead><tr>
-            {visible.map(column => <th key={column.key} scope="col" data-col={column.key}
+            {visible.map((column, i) => <th key={column.key} scope="col" data-col={column.key} style={{ width: shape?.widths?.[i] }}
               title={column.key === 'tps' || column.key === 'response' ? t('流式请求每秒输出词元数，按总耗时计算', 'Streaming output tokens per second, including initial latency') : column.label}>
               {column.label}
             </th>)}
-            <th scope="col" className="lg-open"><span>{t('详情', 'Details')}</span></th>
+            <th scope="col" className="lg-open" style={{ width: shape?.widths?.at(-1) }}><span>{t('详情', 'Details')}</span></th>
           </tr></thead>
-          <tbody>{list.value?.items.map((row, index) => {
+          <tbody>{loading ? <LoadingRows columns={visible} count={placeholders} general={general} heights={shape?.heights}/> : list.value?.items.map((row, index) => {
+            const userId = logUserId(user, row.entry, scope, masked)
+            const openUser = userId ? () => setSelected({ userId }) : undefined
             const model = catalog.get(('meta' in row ? row.entry.model_name : row.values.model) ?? '')
             const preview = !masked && !('meta' in row) && row.entry.status === 'SUCCESS' && !row.entry.result_discarded
             const label = preview ? t('查看成品', 'View results') : t('查看日志详情', 'View log details')
+            const cells = !events && 'meta' in row && row.entry.type !== 2
+              ? eventColumns(visible, !!row.entry.model_name, t('操作内容', 'Activity')) : visible
             return <tr key={row.entry.id} onClick={() => setSelected(row)} data-preview={preview}>
-              {visible.map(col => <LogCell key={col.key} row={row} column={col} masked={masked} model={model}/>)}
+              {cells.map(col => <LogCell key={col.key} row={row} column={col} masked={masked} model={model} openUser={openUser}/>)}
               <td className="lg-open">
                 <button type="button" aria-haspopup="dialog" aria-label={label + ' · ' + ((page - 1) * size + index + 1)}>
                   {preview && label}<ChevronRight size={15} aria-hidden />
@@ -228,13 +329,16 @@ function LogResults({ view, list, columns, fields, options, choice, filters, app
           })}</tbody>
         </table>
       </div>
-      {!list.value ? <Feedback {...list} /> : !list.value.items.length ?
+      {list.error ? <Feedback {...list} /> : loading && !placeholders ?
+        <div className="lg-blank" aria-hidden><span className="cs-skeleton" /></div> : list.value?.items.length === 0 ?
         <div className="lg-blank" role="status">
           <ScrollText size={29} aria-hidden />{t('所选时段内没有日志。', 'No logs for the selected period.')}
         </div> : null}
-      {list.value && <Pager label={t('日志分页', 'Log pagination')} page={page} size={size} total={list.value.total} change={changePage} />}
+      <Pager label={t('日志分页', 'Log pagination')} page={page} size={size} total={total} busy={loading} change={changePage} />
     </div>
-    {selected && <LogDetails row={selected} masked={masked} close={() => setSelected(null)} />}
+    {selected && ('userId' in selected
+      ? !masked && user && canViewAllLogs(user) && <LogUserDetails key={selected.userId} viewer={user} id={selected.userId} close={() => setSelected(null)} />
+      : <LogDetails row={selected} masked={masked} close={() => setSelected(null)} />)}
   </>
 }
 
@@ -256,16 +360,16 @@ function useLogFormat() {
 }
 
 function GeneralLogs({ view }: { view: LogView }) {
-  const { t } = useI18n()
+  const { t, lang } = useI18n()
   const { user } = useApp()
   const { scope, size } = view
   const { timestamp, count, amount } = useLogFormat()
   const [page, go] = useState(1)
   const [filters, setFilters] = useState<Query>(todayRange)
-  const logs = useResource(useCallback(() => api.logs(page, size, filters, scope), [page, size, filters, scope]), true)
+  const logs = useLogPage(useCallback(() => api.logs(page, size, filters, scope), [page, size, filters, scope]))
   const types = [t('全部类型', 'All types'), t('充值', 'Top-up'), t('消费', 'Usage'), t('管理', 'Management'),
     t('系统', 'System'), t('错误', 'Error'), t('退款', 'Refund'), t('登录', 'Sign-in')]
-  const columns: LogColumn[] = [
+  const requestColumns: LogColumn[] = [
     { key: 'time', label: t('时间', 'Time') },
     { key: 'identity', label: t('用户 / 令牌', 'User / API key'), parts: [
       { key: 'user', label: t('用户', 'User'), private: true },
@@ -295,6 +399,16 @@ function GeneralLogs({ view }: { view: LogView }) {
     { key: 'kind', label: t('类型', 'Type'), hidden: true },
     { key: 'request', label: t('请求 ID', 'Request ID'), hidden: true, private: true },
   ]
+  const error = filters.type === 5
+  const columns: LogColumn[] = filters.type && filters.type !== 2 ? [
+    { key: 'time', label: t('时间', 'Time') },
+    { key: 'user', label: t('用户', 'User'), private: true },
+    { key: 'kind', label: t('类型', 'Type') },
+    ...(error ? [{ key: 'model', label: t('模型', 'Model') }] : []),
+    { key: 'event', label: error ? t('错误信息', 'Error message') : t('操作内容', 'Activity'), private: true },
+    ...(error ? [{ key: 'duration', label: t('耗时', 'Duration') }] : []),
+    { key: 'request', label: t('请求 ID', 'Request ID'), hidden: true, private: true },
+  ] : requestColumns
   const fields: SearchField[] = [
     { key: 'model_name', label: t('模型名称', 'Model name') }, { key: 'group', label: t('分组', 'Group') },
     { key: 'token_name', label: t('令牌名称', 'API key name') },
@@ -307,9 +421,10 @@ function GeneralLogs({ view }: { view: LogView }) {
     const type = row.type && types[row.type] || t('其他', 'Other')
     const input = billed && Number.isFinite(row.prompt_tokens) ? count.format(row.prompt_tokens) : undefined
     const output = billed && Number.isFinite(row.completion_tokens) ? count.format(row.completion_tokens) : undefined
-    const model = billed ? row.model_name : [type, row.model_name].filter(Boolean).join(' · ')
     return { entry: row, meta, timing, values: {
-      ...timestamp(row.created_at), user: logOwner(row, scope, user?.username), token: row.token_name, model,
+      ...timestamp(row.created_at), user: logOwner(row, scope, user?.username), token: row.token_name, model: row.model_name,
+      event: logContent(row, lang),
+      credit: (row.type === 6 || row.type === 1) && Number.isFinite(row.quota) && row.quota > 0 ? amount(row.quota, true) : undefined,
       stream: (billed || row.type === 5) && typeof row.is_stream === 'boolean'
         ? row.is_stream ? t('流式', 'Streaming') : t('非流式', 'Non-streaming') : undefined,
       cacheRead: billed && meta.cacheRead ? count.format(meta.cacheRead) : undefined,
@@ -332,7 +447,7 @@ function TaskLogs({ view }: { view: LogView }) {
   const { time, amount } = useLogFormat()
   const [page, go] = useState(1)
   const [filters, setFilters] = useState<Query>(todayRange)
-  const tasks = useResource(useCallback(() => api.tasks(page, size, filters, scope), [page, size, filters, scope]), true)
+  const tasks = useLogPage(useCallback(() => api.tasks(page, size, filters, scope), [page, size, filters, scope]))
   const status = new Map([
     ['', t('全部状态', 'All statuses')], ['NOT_START', t('未开始', 'Not started')], ['SUBMITTED', t('已提交', 'Submitted')],
     ['QUEUED', t('排队中', 'Queued')], ['IN_PROGRESS', t('进行中', 'In progress')], ['SUCCESS', t('成功', 'Succeeded')],

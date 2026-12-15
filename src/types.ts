@@ -27,6 +27,13 @@ export type User = {
   aff_quota?: number
   aff_history_quota?: number
 }
+export type LogUser = Pick<User, 'id' | 'username'> & Partial<Pick<User,
+  'display_name' | 'email' | 'group' | 'role' | 'quota' | 'used_quota' | 'request_count'>> & {
+  status?: number
+  created_at?: number
+  last_login_at?: number
+  remark?: string
+}
 export type Announcement = {
   id?: number | string
   content: string
@@ -318,6 +325,7 @@ export interface Gateway extends SettingsGateway, SecurityGateway, AccessGateway
   setTokenStatus(id: number, status: number): Promise<void>
   deleteToken(id: number): Promise<void>
   logs(page: number, pageSize: number, filters?: LogFilters, scope?: LogScope): Promise<{ items: LogEntry[]; total: number }>
+  logUser(viewer: User, id: number): Promise<LogUser>
   logStats(filters?: LogFilters, scope?: LogScope): Promise<LogStats>
   tasks(page: number, pageSize: number, filters?: TaskFilters, scope?: LogScope): Promise<{ items: TaskEntry[]; total: number }>
   taskArtifacts(taskId: string): Promise<TaskArtifact[]>

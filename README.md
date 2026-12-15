@@ -260,9 +260,11 @@ CDN 和 New API 各自都可能执行限流。全局限额设为 `1000000` 次 /
 - 进入有分组的模型详情时，门户通过同源反代请求一次 [New API 分组统计](https://github.com/QuantumNous/new-api/blob/v1.0.0-rc.52/controller/perf_metrics.go#L61-L95) `GET /api/perf-metrics?model=…&hours=24`。近 24 小时的成功率、平均首字耗时、平均响应耗时和平均 TPS 仅供参考，不能判断当前是否在线。部分分组缺少数据时显示「—」，接口不可用或所有可见分组都没有样本时隐藏性能列。页面不会轮询或发送模型测试请求。
 - 使用日志默认查询浏览器本地时区的当天。普通用户只能查看自己的通用日志、用量统计和任务日志，分别读取 `/api/log/self`、`/api/log/self/stat`、`/api/task/self`。用量为选定时段内的消费，RPM 与 TPM 统计最近 60 秒。
 - 通用日志和任务日志均无自动轮询。编辑日期、类型、状态或搜索字段后，点击「筛选」或在搜索框按回车才应用。标题旁的刷新按钮保留当前页码和已生效的条件，通用日志同时更新用量、RPM 和 TPM。
-- 日志默认每页 10 条，可切换为 20、50 或 100 条。切换每页行数会保留已应用的筛选条件并回到第一页。通用日志和任务日志在本次页面访问中共用这个设置。
-- [管理员和超级管理员](https://github.com/QuantumNous/new-api/blob/v1.0.0-rc.52/common/constants.go#L187-L196)进入使用日志页时默认查看「全部用户」，可切换为「仅自己」。全站通用日志和统计支持按用户名精确筛选。日志页的全站查询仅使用 [New API 的只读路由](https://github.com/QuantumNous/new-api/blob/v1.0.0-rc.52/router/api-router.go#L316-L375) `GET /api/log/`、`GET /api/log/stat`、`GET /api/task`，请保留各路径的尾斜杠写法。推广联盟始终读取个人数据。
+- 日志默认每页 10 条，可切换为 20、50 或 100 条。切换每页行数会保留已应用的筛选条件并回到第一页。通用日志和任务日志在本次页面访问中共用这个设置。翻页和刷新期间保留分页栏，逐行显示骨架，末页按已知剩余条数占位。
+- [管理员和超级管理员](https://github.com/QuantumNous/new-api/blob/v1.0.0-rc.52/common/constants.go#L187-L196)进入使用日志页时默认查看「全部用户」，可切换为「仅自己」。全站通用日志和统计支持按用户名精确筛选。日志列表和统计使用 [New API 的只读路由](https://github.com/QuantumNous/new-api/blob/v1.0.0-rc.52/router/api-router.go#L316-L375) `GET /api/log/`、`GET /api/log/stat`、`GET /api/task`，请保留各路径的尾斜杠写法。推广联盟始终读取个人数据。
+- 在通用日志和任务日志中，管理员点击用户名才会根据日志的 `user_id` 请求 `GET /api/user/{id}`。查看本人使用 `GET /api/user/self`。[New API 校验账户权限](https://github.com/QuantumNous/new-api/blob/v1.0.0-rc.52/controller/user.go#L383-L410)，普通管理员只能查询比自己级别低的其他用户。普通用户、隐私模式及无法确定归属的日志均不提供用户信息入口。手动部署请同步更新 [Nginx 白名单](deploy/portal-api-map.inc)，只新增单个用户的只读查询。
 - 通用日志按双行显示用户与令牌、模型与分组、响应方式与 TPS、输入与输出词元、缓存读取与创建、首字与总耗时。「列」菜单可单独隐藏任一字段。缺失值及未使用的缓存显示「—」，缓存不会重复计入输入。流式请求的首字耗时读取 `other.frt`（毫秒），总耗时读取 `use_time`（秒）。仅流式请求显示 TPS，计算方式为输出词元数除以总耗时并四舍五入。
+- 在「全部类型」中，充值、管理、系统、错误、退款和登录记录直接显示操作摘要。单独筛选这些类型会切换到操作列表。摘要取自 New API 返回的日志正文或可识别的结构化消息，金额按记录显示。隐私模式隐藏操作正文和相关金额。独立审计表中的操作不会由本页额外查询。
 - 点击通用日志可查看请求、Token 和计费明细。详情只使用列表已返回的字段，不额外发送请求。动态计费按日志中的历史价格快照展示可识别的档位，缺失时不会用当前模型价格补算。列表的隐私开关也适用于详情。
 - 成功任务点击「查看成品」才会通过门户请求 [New API 成品清单](https://github.com/QuantumNous/new-api/blob/v1.0.0-rc.52/controller/task.go#L75-L125) `GET /api/task/{task_id}/artifacts`。当前会话的查看范围由后端判定。隐私模式、尚未成功或 `result_discarded` 为真的任务不会请求清单。服务器未保留的文件无法从任务日志恢复。
 - 图片、视频、音频和文件使用 [New API 返回的签名地址](https://github.com/QuantumNous/new-api/blob/v1.0.0-rc.52/service/task_artifact_access.go#L87-L127)直接访问。确保任务文件公开地址（未设置时使用服务器地址）指向实际提供 `/v1/tasks/…/content` 的 HTTPS 站点，如 `https://api.ridns.com`。签名链接可直接访问文件，请勿公开分享或记录完整查询参数。若文件站点限制跨域下载，可以打开原文件另存。
