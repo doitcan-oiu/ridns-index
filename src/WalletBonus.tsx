@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowRight, Check, CircleAlert, LoaderCircle, TicketPercent, X } from 'lucide-react'
+import { ArrowRight, Check, ChevronDown, CircleAlert, LoaderCircle, TicketPercent, X } from 'lucide-react'
 import { api } from './api'
 import { useApp } from './app-context'
 import type { BonusOffer } from './bonus'
 import { message, useCurrency, useFormats, useNotice, useResource } from './console-ui'
 import { useI18n } from './i18n'
 import { WalletBalance } from './WalletBalance'
-import { bonusWallet, canPrioritizeSubscriptions, timestamp, validity } from './wallet-bonus'
+import { bonusWallet, canPrioritizeSubscriptions, groupBonusOffers, timestamp, validity } from './wallet-bonus'
 import './wallet-subscriptions.css'
 import './wallet-bonus.css'
 
@@ -167,16 +167,26 @@ export function WalletBonus({ resource }: BonusProps) {
   const { amount } = useCurrency()
   const { dateTime, count } = useFormats()
   const [action, setAction] = useState<BonusOffer | null>(null)
+  const [showClaimed, setShowClaimed] = useState(false)
   const { value, retry: refresh } = resource
-  const offers = value?.offers ?? []
+  const { visible, claimed, repeatable } = groupBonusOffers(value?.offers ?? [])
+  const offers = showClaimed ? [...visible, ...claimed] : visible
   const claimLabels = {
     available: t('领取赠金券', 'Claim bonus'), repeat: t('再次领取', 'Claim again'),
     pending: t('发放中', 'Pending'), limit: t('已达限领次数', 'Limit reached'), full: t('名额已满', 'No spots left'),
   }
   return <>
-    {!!offers.length && <section className="wb-bonus" aria-labelledby="wb-title">
-      <h2 id="wb-title"><TicketPercent size={17} />{t('赠金券', 'Bonus vouchers')}</h2>
-      <div className="wb-offers">
+    {!!value?.offers.length && <section className="wb-bonus" aria-labelledby="wb-title">
+      <div className="wb-heading">
+        <h2 id="wb-title"><TicketPercent size={17} />{t('赠金券', 'Bonus vouchers')}</h2>
+        {claimed.length > 0 && <button type="button" className="wb-claimed" aria-expanded={showClaimed}
+          aria-controls="wb-offers" onClick={() => setShowClaimed(open => !open)}>
+          {t('已领取', 'Claimed')} ({count.format(claimed.length)})
+          {repeatable > 0 && <span>{t(count.format(repeatable) + ' 种可再领', count.format(repeatable) + ' claimable again')}</span>}
+          <ChevronDown size={15} />
+        </button>}
+      </div>
+      <div id="wb-offers" className="wb-offers">
         {offers.map(offer => {
           const canClaim = offer.state === 'available' || offer.state === 'repeat'
           const label = claimLabels[offer.state]
@@ -212,6 +222,7 @@ export function WalletBonus({ resource }: BonusProps) {
         })}
       </div>
     </section>}
-    {action && value && <Confirmation action={action} preference={value.preference} refresh={refresh} close={() => setAction(null)} />}
+    {action && value && <Confirmation action={action} preference={value.preference} close={() => setAction(null)}
+      refresh={() => { setShowClaimed(false); refresh() }} />}
   </>
 }

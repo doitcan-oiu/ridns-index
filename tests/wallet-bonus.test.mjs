@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { bonusWallet, canPrioritizeSubscriptions, ordinarySubscriptions, timestamp, validity } from '../src/wallet-bonus.ts'
+import { bonusWallet, canPrioritizeSubscriptions, groupBonusOffers, ordinarySubscriptions, timestamp, validity } from '../src/wallet-bonus.ts'
 
 const now = 1_800_000_000
 const catalog = { configured: true, plan_ids: [20, 21], campaigns: [] }
@@ -69,6 +69,19 @@ test('participant capacity limits new users, not repeat claims within the person
   assert.equal(view({ claim: 'claimed', claimed: 2, remaining: 5 }).state, 'repeat')
   assert.equal(view({ claim: 'claimed', claimed: 3 }).state, 'limit')
   assert.equal(view({ claim: 'claimed', claimed: 4 }).state, 'limit')
+})
+
+test('collapsed vouchers group by campaign, keeping pending grants and unclaimed offers visible', () => {
+  const repeat = { ...claimed, claimed: 2, max_claims_per_user: 3, remaining: 0 }
+  const campaigns = [claimed, offer, repeat, { ...repeat, claim: 'pending' }, { ...offer, remaining: 0 }]
+    .map((item, id) => ({ ...item, id }))
+  const { offers } = bonusWallet({ ...catalog, campaigns }, { active: [], all: [] }, now)
+  const { visible, claimed: folded, repeatable } = groupBonusOffers(offers)
+  assert.deepEqual(visible.map(item => item.state), ['available', 'pending', 'full'])
+  assert.deepEqual(folded.map(item => item.state), ['limit', 'repeat'])
+  assert.equal(repeatable, 1)
+  assert.equal(groupBonusOffers(folded).visible.length, 0)
+  assert.equal(groupBonusOffers(visible).claimed.length, 0)
 })
 
 test('repeat grants keep individual history and balances while a pending claim blocks further claims', () => {

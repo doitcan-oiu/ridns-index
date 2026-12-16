@@ -79,3 +79,18 @@ export function bonusWallet(catalog: BonusCatalog, subscriptions: SubscriptionSe
   const nextChange = times.reduce((next, time) => time > now && time < next ? time : next, Infinity)
   return { credits, remaining, offers, pending, nextChange }
 }
+
+export function groupBonusOffers(offers: ReturnType<typeof bonusWallet>['offers']) {
+  const visible: typeof offers = []
+  const claimed: typeof offers = []
+  let repeatable = 0
+  for (const offer of offers) {
+    if (offer.state === 'repeat' || offer.state === 'limit') {
+      claimed.push(offer)
+      if (offer.state === 'repeat') repeatable++
+    } else {
+      visible.push(offer)
+    }
+  }
+  return { visible, claimed, repeatable }
+}

@@ -2,12 +2,24 @@
 .wb-error button { color: var(--color-fg); }
 .wb-error button:hover { text-decoration: underline; }
 .wb-bonus { container-type: inline-size; min-width: 0; }
+.wb-heading {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
+  gap: 8px 14px; margin-top: 4px;
+}
 .wb-bonus h2 {
   display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 550;
-  margin: 4px 0 13px;
 }
 .wb-bonus h2 > svg { color: var(--cs-amber); }
-.wb-offers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+.wb-claimed {
+  display: inline-flex; align-items: center; gap: 7px; min-height: 36px; margin: -6px 0 -6px auto;
+  color: var(--color-muted); font-size: 13px;
+}
+.wb-claimed:hover, .wb-claimed[aria-expanded=true] { color: var(--color-fg); }
+.wb-claimed span { padding: 2px 7px; color: var(--cs-amber); background: #ff884214; border-radius: 5px; font-size: 12px; }
+.wb-claimed svg { transition: transform .18s; }
+.wb-claimed[aria-expanded=true] svg { transform: rotate(180deg); }
+.wb-offers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin-top: 13px; }
+.wb-offers:empty { display: none; }
 .wb-offer {
   --paper: #ffdbb1;
   --edge: #ff9258;
