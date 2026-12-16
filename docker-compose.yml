@@ -10,7 +10,7 @@ services:
       NEW_API_ORIGIN: &new_api_origin "${NEW_API_ORIGIN:-https://api.ridns.com}"
       # 对外 SDK 地址，留空跟随上游，页面自动补 /v1。内网反代时请填公开地址。
       SDK_ORIGIN: "${SDK_ORIGIN:-}"
-      # 用户访问门户的公开地址。
+      # 门户与赠金服务共用，多个完整来源用英文逗号分隔，第一项为主入口。
       PORTAL_ORIGIN: &portal_origin "${PORTAL_ORIGIN:-https://ridns.com}"
       # 站点名称，留空从 New API 获取。
       VITE_SITE_NAME: "${VITE_SITE_NAME:-}"

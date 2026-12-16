@@ -7,6 +7,7 @@ njs -n QuickJS -m -p /etc/nginx/ridns -c '
   import fs from "fs"
   import { renderConfig } from "./docker-config.mjs"
   const config = renderConfig(process.env, fs.readFileSync("index.html.template", "utf8"))
+  fs.writeFileSync("portal-hosts.inc", config.maps)
   fs.writeFileSync("upstream.inc", config.upstream)
   fs.writeFileSync("/srv/www/ridns/index.html", config.html)
 '

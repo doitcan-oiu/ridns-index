@@ -27,5 +27,5 @@ COPY deploy/docker-nginx.conf /etc/nginx/conf.d/default.conf
 COPY --chmod=755 deploy/docker-init.sh /docker-entrypoint.d/40-ridns.sh
 COPY --from=build /app/dist/ /srv/www/ridns/
 RUN mv /srv/www/ridns/index.html /etc/nginx/ridns/index.html.template \
-    && NEW_API_ORIGIN=https://api.example.org PORTAL_ORIGIN=https://example.org /docker-entrypoint.d/40-ridns.sh
+    && NEW_API_ORIGIN=https://api.example.org PORTAL_ORIGIN=https://example.org,https://www.example.org /docker-entrypoint.d/40-ridns.sh
 EXPOSE 8080

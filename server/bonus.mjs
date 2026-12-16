@@ -7,6 +7,17 @@ const forbidden = () => new Problem(403, '没有操作权限。', 'Access denied
 const missing = () => new Problem(404, '接口不存在。', 'Not found.')
 const invalid = () => new Problem(400, '无效的请求。', 'Invalid request.')
 
+function portalOrigin(item) {
+  const value = item.trim()
+  // Match the Docker hostname rules, also allowing literal IPv6 for standalone servers.
+  // URL alone accepts wildcard hosts and incomplete forms such as https:example.org.
+  const match = /^https?:\/\/(?:[a-z0-9_-]+(?:\.[a-z0-9_-]+)*|\[[a-f0-9:.]+\])(?::([0-9]{1,5}))?\/?$/i.exec(value)
+  if (!match || Number(match[1]) === 0 || !URL.canParse(value)) {
+    throw new Error('PORTAL_ORIGIN must contain one or more comma-separated HTTP(S) origins')
+  }
+  return origin(value)
+}
+
 function checkPlanLimit(plan, limit) {
   if (plan.max_purchase_per_user > 0 && limit > plan.max_purchase_per_user) {
     throw new Problem(409, '每人限领次数超过 New API 套餐的每人限购次数。', 'The claim limit exceeds the New API plan limit per user.')
@@ -30,7 +41,7 @@ async function readBody(req) {
 }
 
 export function createService(env, request = fetch) {
-  const portal = origin(env.PORTAL_ORIGIN)
+  const portals = new Set((env.PORTAL_ORIGIN || '').split(',').map(portalOrigin))
   const api = newApi(env, request)
   const store = openStore(env.BONUS_DB_PATH || '/data/portal.sqlite')
 
@@ -80,7 +91,7 @@ export function createService(env, request = fetch) {
     const id = Number((edit || issue)?.[1])
     if ((edit || issue) && !positive(id)) throw invalid()
     const write = method !== 'GET'
-    if ((write || headers.origin) && headers.origin !== portal) throw forbidden()
+    if ((write || headers.origin) && !portals.has(headers.origin)) throw forbidden()
     if (headers['sec-fetch-site'] && headers['sec-fetch-site'] !== 'same-origin') throw forbidden()
     const body = write ? await readBody(req) : null
     const viewer = await api.viewer(headers)

@@ -109,6 +109,48 @@ function fixture(t) {
   return state
 }
 
+test('registered portal origins share claims while retaining user and administrator permissions', async t => {
+  const f = fixture(t)
+  const second = { origin: 'https://www.portal.example:8443', 'sec-fetch-site': 'same-origin' }
+  f.restart({ PORTAL_ORIGIN: ' HTTPS://Portal.Example:443/ , https://WWW.portal.example:8443/ , http://[::1]:5173 ' })
+  assert.equal((await f.call(1, 'POST', 'admin', input, second)).http, 200)
+  assert.equal((await f.call(2, 'PUT', 'admin/1', input)).http, 200)
+  for (const [method, path] of [['GET', 'admin'], ['POST', 'admin'], ['PUT', 'admin/1']]) {
+    assert.equal((await f.call(3, method, path, input, second)).http, 403)
+  }
+  assert.equal((await f.call(3, 'GET', 'self', undefined, { origin: undefined })).http, 200)
+  assert.equal((await f.call(3, 'POST', 'claim/1', { expected_claimed: 0 }, second)).data.status, 'claimed')
+  assert.equal((await f.claim(3)).data.status, 'claimed')
+  assert.equal((await f.call(4, 'POST', 'claim/1', {}, { origin: 'http://[::1]:5173' })).data.status, 'claimed')
+  assert.deepEqual(f.binds, [{ user_id: 3, plan_id: 6 }, { user_id: 4, plan_id: 6 }])
+})
+
+test('multiple origins still require one exact Origin on writes and same-origin fetch metadata', async t => {
+  const f = fixture(t)
+  const second = 'https://www.portal.example:8443'
+  f.restart({ PORTAL_ORIGIN: portal + ',' + second })
+  for (const origin of [undefined, '', 'null', 'https://www.portal.example', 'http://www.portal.example:8443',
+    'https://portal.example.evil.test', portal + ', ' + second]) {
+    assert.equal((await f.call(3, 'POST', 'claim/1', {}, { origin })).http, 403)
+  }
+  for (const site of ['cross-site', 'same-site', 'none']) {
+    assert.equal((await f.call(3, 'POST', 'claim/1', {}, { origin: second, 'sec-fetch-site': site })).http, 403)
+  }
+  const unknown = { origin: 'https://unknown.example' }
+  assert.equal((await f.call(3, 'GET', 'self', undefined, unknown)).http, 403)
+  assert.equal((await f.call(1, 'POST', 'admin', input, unknown)).http, 403)
+  assert.equal(f.calls.length, 0)
+})
+
+test('invalid or empty portal origin entries prevent startup', () => {
+  for (const entry of [undefined, '', ' ', ',' + portal, portal + ',', portal + ',  ,' + portal,
+    portal + ', https://*.example', portal + ', *', 'https:portal.example', 'portal.example', 'ftp://portal.example',
+    'https://user:pass@portal.example', portal + '/account', portal + '/..', portal + '?a=1', portal + '#fragment',
+    portal + ':0', portal + ':65536', 'http://[1:2]:5173']) {
+    assert.throws(() => createService({ NEW_API_ORIGIN: backend, PORTAL_ORIGIN: entry, BONUS_DB_PATH: ':memory:' }), /PORTAL_ORIGIN/)
+  }
+})
+
 test('management checks the signed-in user upstream on every request and ignores forged ids', async t => {
   const f = fixture(t)
   for (const [method, path] of [['GET', 'admin'], ['POST', 'admin'], ['PUT', 'admin/1']]) {

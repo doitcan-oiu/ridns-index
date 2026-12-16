@@ -22,7 +22,8 @@ function config(overrides = {}) {
 }
 
 test('Docker uses the upstream port for HTTP, the hostname for TLS and no proxy trust by default', () => {
-  const { upstream, html } = config()
+  const { upstream, html, maps } = config()
+  assert.equal(maps, '')
   assert.ok(upstream.includes('set $ridns_origin https://api.example.com:8443;'))
   assert.ok(upstream.includes('proxy_set_header Host api.example.com:8443;'))
   assert.ok(upstream.includes('proxy_ssl_name api.example.com;'))
@@ -31,6 +32,29 @@ test('Docker uses the upstream port for HTTP, the hostname for TLS and no proxy 
   assert.ok(html.includes('name="ridns-sdk-origin" content="https://api.example.com:8443"'))
   const trusted = config({ PORTAL_TRUSTED_PROXY: '192.0.2.17' })
   assert.ok(trusted.upstream.includes('set_real_ip_from 192.0.2.17;'))
+})
+
+test('Docker forwards only configured portal names and rewrites cookies for each entry', () => {
+  const { upstream, maps, html } = config({
+    PORTAL_ORIGIN: ' https://Portal.example.com:443/ , https://www.example.com, http://preview.example.net:8088, https://www.example.com/ ',
+  })
+  assert.ok(upstream.includes('proxy_cookie_domain api.example.com $ridns_portal_hostname;'))
+  assert.ok(upstream.includes('proxy_set_header X-Forwarded-Host $ridns_portal_host;'))
+  assert.ok(upstream.includes('proxy_set_header X-Forwarded-Proto $ridns_portal_scheme;'))
+  assert.ok(!upstream.includes('$http_host'))
+  for (const [field, primary, secondary, preview] of [
+    ['hostname', 'portal.example.com', 'www.example.com', 'preview.example.net'],
+    ['host', 'portal.example.com', 'www.example.com', 'preview.example.net:8088'],
+    ['scheme', 'https', 'https', 'http'],
+  ]) {
+    const block = maps.split('map "host:$http_host" $ridns_portal_' + field + ' {')[1].split('}')[0]
+    assert.ok(block.includes('default ' + primary + ';'))
+    assert.ok(block.includes('host:www.example.com ' + secondary + ';'))
+    assert.ok(block.includes('host:www.example.com:443 ' + secondary + ';'))
+    assert.ok(block.includes('host:preview.example.net:8088 ' + preview + ';'))
+    assert.equal(block.match(/host:www\.example\.com /g).length, 1)
+  }
+  assert.doesNotMatch(html, /www\.example\.com|preview\.example\.net/)
 })
 
 test('runtime options isolate private routing from the public SDK and escape the site name', () => {
@@ -57,6 +81,11 @@ test('Docker rejects self-proxying, credentials, paths and invalid trusted proxy
     { SDK_ORIGIN: 'https://api.example.com/v1' },
     { SDK_ORIGIN: 'javascript:alert(1)' },
     { PORTAL_ORIGIN: 'https://portal.example.com/account' },
+    { PORTAL_ORIGIN: 'https://portal.example.com,https://API.example.com:8443/' },
+    { PORTAL_ORIGIN: 'https://portal.example.com,https://www.example.com/login' },
+    { PORTAL_ORIGIN: 'https://portal.example.com,https://*.example.com' },
+    { PORTAL_ORIGIN: 'https://portal.example.com, ' },
+    { PORTAL_ORIGIN: 'https://portal.example.com,,https://other.example.com' },
     { PORTAL_TRUSTED_PROXY: '0.0.0.0/0' },
     { PORTAL_TRUSTED_PROXY: '192.0.2.17; include extra.conf' },
   ]) {

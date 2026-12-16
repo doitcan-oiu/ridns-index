@@ -18,11 +18,39 @@ function trustedIp(value) {
   return /^[a-f0-9:]+$/i.test(value) && value.includes(':')
 }
 
+// TLS terminates outside the container. Select only configured values, never
+// reflect an arbitrary Host header into a cookie domain or forwarded header.
+function portalConfig(portals) {
+  const primary = portals[0]
+  const hosts = new Map()
+  for (const portal of portals) {
+    const names = [portal.host]
+    if (portal.host === portal.hostname) {
+      const port = portal.scheme === 'https' ? 443 : 80
+      names.push(portal.hostname + ':' + port)
+    }
+    for (const name of names) if (!hosts.has(name)) hosts.set(name, portal)
+  }
+  const maps = []
+  function select(field) {
+    if (portals.every(p => p[field] === primary[field])) return primary[field]
+    const variable = '$ridns_portal_' + field
+    const entries = Array.from(hosts, ([host, p]) => `    host:${host} ${p[field]};`)
+    maps.push(`map "host:$http_host" ${variable} {
+    default ${primary[field]};
+${entries.join('\n')}
+}`)
+    return variable
+  }
+  return { scheme: select('scheme'), host: select('host'), hostname: select('hostname'), maps: maps.join('\n') }
+}
+
 export function renderConfig(env, template) {
   const api = origin(env.NEW_API_ORIGIN, 'NEW_API_ORIGIN')
-  const portal = origin(env.PORTAL_ORIGIN, 'PORTAL_ORIGIN')
+  const portals = (env.PORTAL_ORIGIN || '').split(',').map(value => origin(value, 'PORTAL_ORIGIN'))
   const sdk = env.SDK_ORIGIN?.trim() ? origin(env.SDK_ORIGIN, 'SDK_ORIGIN') : api
-  if (api.origin === portal.origin) throw new Error('The New API upstream must not point to the portal')
+  if (portals.some(p => api.origin === p.origin)) throw new Error('The New API upstream must not point to the portal')
+  const portal = portalConfig(portals)
   const proxy = env.PORTAL_TRUSTED_PROXY?.trim()
   if (proxy && !trustedIp(proxy)) throw new Error('PORTAL_TRUSTED_PROXY must be one trusted proxy IP')
 
@@ -41,5 +69,5 @@ ${proxy ? 'set_real_ip_from ' + proxy + ';' : ''}
   const html = template.replace('</head>', () => `<meta name="ridns-sdk-origin" content="${sdk.origin}">
     <meta name="ridns-site-name" content="${name}">
   </head>`)
-  return { upstream, html }
+  return { upstream, maps: portal.maps, html }
 }

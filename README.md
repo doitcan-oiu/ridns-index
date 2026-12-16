@@ -43,10 +43,18 @@ ports:
 
 地址只填协议、主机和可选端口，不带路径、查询参数或凭据。页面会为 SDK 地址补上 `/v1`。例如 New API 在容器内网时，可将 `NEW_API_ORIGIN` 设为 `http://new-api:3000`，并将 `SDK_ORIGIN` 设为用户可访问的 `https://api.ridns.com`。两个服务需要能够通过该内网地址通信。
 
+若主域名和 `www` 入口都能领券，在服务器项目根目录的 `.env` 中用英文逗号分隔，每项都要写协议。
+
+```dotenv
+PORTAL_ORIGIN=https://ridns.com,https://www.ridns.com
+```
+
+单域名配置保持现有写法。只列出自己控制的门户入口，非默认端口也要写上。留空项、使用通配符或填写路径会导致启动失败。首次升级执行 `docker compose up -d --build`，之后只调整域名列表时执行 `docker compose up -d`。可用 `docker compose exec bonus printenv PORTAL_ORIGIN` 核对生效的列表。
+
 | 配置 | 默认值 | 用途 |
 | --- | --- | --- |
 | `PORTAL_BIND`、`PORTAL_PORT` | `127.0.0.1`、`8088` | 仅监听本机，方便宿主机反代。 |
-| `PORTAL_ORIGIN` | `https://ridns.com` | 对外门户地址，用于转发协议、主机和 Cookie 域名。容器内监听 HTTP 8080。 |
+| `PORTAL_ORIGIN` | `https://ridns.com` | 门户和赠金服务共用的来源列表。Nginx 按请求的 Host 选择转发协议、主机和 Cookie 域名，未匹配时用第一项。赠金服务按完整来源校验领券请求。 |
 | `NEW_API_ORIGIN` | `https://api.ridns.com` | Nginx 连接的 New API 上游，不能指向门户自身。 |
 | `SDK_ORIGIN` | 空 | 对外展示的 SDK 来源。留空时公开使用 `NEW_API_ORIGIN`。 |
 | `PORTAL_TRUSTED_PROXY` | 空 | 可选，仅限一个受信任的前置代理 IP。留空时忽略来访者自带的真实 IP 头。 |
@@ -56,13 +64,13 @@ ports:
 
 ### 接到现有 OpenResty
 
-在宿主机的 `ridns.com` HTTPS 站点内使用以下配置。由容器统一处理静态资源、页面回退和 API 允许列表，避免旧的 `/api/` 或 `/pg/` 规则截走请求。若使用安全会话 Cookie，登录和续期应通过已在 New API 配置信任的 HTTPS 门户访问。容器保留浏览器的原始 Origin，本机 HTTP 预览不替代正式域名。
+在宿主机的每个门户 HTTPS 站点内使用以下配置，转发到同一个门户容器并保留浏览器原始 `Host`（含非默认端口）和 `Origin`。由容器统一处理静态资源、页面回退和 API 允许列表，避免旧的 `/api/` 或 `/pg/` 规则截走请求。若使用安全会话 Cookie，请将各个 HTTPS 门户来源也加入 New API 的 [`SESSION_COOKIE_TRUSTED_URL`](#new-api-会话设置)，用于登录和续期。
 
 ```nginx
 location / {
     proxy_pass http://127.0.0.1:8088;
     proxy_http_version 1.1;
-    proxy_set_header Host $host;
+    proxy_set_header Host $http_host;
     proxy_set_header X-Real-IP $remote_addr;
     proxy_set_header Connection "";
     proxy_cache off;
@@ -79,7 +87,7 @@ location / {
 ### 配置赠金活动
 
 1. 在 New API 原站完成[支付合规确认](https://github.com/QuantumNous/new-api/blob/v1.0.0-rc.52/controller/subscription.go#L338-L352)。用管理员账号创建单独的个人访问令牌，勾选 [`billing:read` 和 `billing:write`](https://github.com/QuantumNous/new-api/blob/v1.0.0-rc.52/middleware/access_token_routes.go#L118-L134)。两项都需要。请勿使用模型调用密钥。
-2. 在服务器的 `.env` 中填入 `BONUS_ADMIN_TOKEN`，并将 `PORTAL_ORIGIN` 设置为用户浏览器实际访问的协议、域名和端口，例如 `https://ridns.com`。通过本机 HTTP 直连 Compose 时填 `http://127.0.0.1:8088`。将 `NEW_API_ORIGIN` 指向正确的 New API 实例，跨主机使用 HTTPS。执行 `docker compose up -d --build`。令牌只用于服务端，不能带 `VITE_` 前缀、写在页面里或提交到 Git。
+2. 在服务器的 `.env` 中填入 `BONUS_ADMIN_TOKEN`，并将用户实际访问的所有门户来源写入 `PORTAL_ORIGIN`，多个来源用英文逗号分隔。通过本机 HTTP 直连 Compose 时填 `http://127.0.0.1:8088`。将 `NEW_API_ORIGIN` 指向正确的 New API 实例，跨主机使用 HTTPS。执行 `docker compose up -d --build`。令牌只用于服务端，不能带 `VITE_` 前缀、写在页面里或提交到 Git。
 3. 在 New API 中创建一个从未对外售卖的专用订阅套餐并下架。填写有限的总额度和有效期，不重置额度，不变更用户分组。建议允许钱包回退。套餐的[每人限购次数](https://github.com/QuantumNous/new-api/blob/v1.0.0-rc.52/model/subscription.go#L462-L481)应不低于活动的每人限领次数，填 0 代表套餐不限购。面额按套餐的 `total_amount` 和站点额度换算规则显示，套餐售价不决定赠金。比如推广 5 元、7 天有效，就按站点换算设置价值 5 元的总额度和 7 天时长。
 4. 用管理员或超级管理员登录门户，进入「管理员 → 赠金管理 → 新增活动」，选择套餐或输入 ID，填写名称、说明、总领取人数、每人限领次数和领取时间，勾选「上线活动」。时间按浏览器本地时区填写，留空不限。每个活动独占一个套餐 ID，创建后不能换绑。可编辑活动、暂停或恢复发放。暂停或结束只影响新领取，已发放的券按各自的有效期使用。
 5. 用户进入「账单 → 账户钱包」确认领取，可查看本人已领次数、剩余人数、可用赠金、领取记录和到期时间。每次领取对应一张独立生效的券。钱包按有效赠金订阅的剩余额度求和，不增加充值余额。门户的普通订阅列表和历史记录始终排除所有绑定过的套餐 ID。请勿将原有付费套餐改作赠金，或将赠金套餐重新上架。
