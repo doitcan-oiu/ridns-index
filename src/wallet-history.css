@@ -10,8 +10,23 @@
 }
 .wh-history header { padding: 12px 20px; gap: 14px; border-bottom: 1px solid var(--color-line); }
 .wh-history h2 { font-size: 14px; font-weight: 550; }
-.wh-history header > span { color: var(--color-muted); font-size: 12px; border-left: 1px solid var(--color-line); padding-left: 14px; }
-.wh-history header button { margin-left: auto; }
+.wh-history header > button { margin-left: auto; }
+.wh-history .wh-toolbar { padding-block: 0; }
+.wh-toolbar > span { margin-left: auto; text-align: right; color: var(--color-muted); font-size: 12px; }
+.wh-history .wh-toolbar > span + button { margin-left: 0; }
+.wh-tabs { display: flex; gap: 26px; align-self: stretch; }
+.wh-tabs button {
+  position: relative; display: flex; align-items: center; gap: 8px; min-height: 54px;
+  font-size: 14px; font-weight: 550; color: var(--color-muted); white-space: nowrap;
+}
+.wh-tabs button:hover, .wh-tabs button[aria-selected=true] { color: var(--color-fg); }
+.wh-tabs button[aria-selected=true] svg { color: var(--cs-amber); }
+.wh-tabs button[aria-selected=true]::after {
+  content: ""; position: absolute; inset: auto 0 -1px; height: 2px; background: var(--color-brand);
+}
+.wh-tabs button:focus-visible, .wh-history [role=tabpanel]:focus-visible {
+  outline: 2px solid var(--color-brand); outline-offset: -2px;
+}
 .wh-history table { width: 100%; text-align: left; table-layout: fixed; }
 .wh-history th { font-weight: 450; font-size: 12px; color: var(--color-muted); background: var(--cs-tint); }
 .wh-history th:first-child { width: 23%; }
@@ -44,7 +59,8 @@
 }
 @container (max-width: 735px) {
   .wh-history header { padding: 10px 16px; gap: 10px; }
-  .wh-history header > span { padding-left: 10px; }
+  .wh-tabs { gap: 18px; }
+  .wh-tabs button { min-height: 48px; }
   .wh-history table, .wh-history tbody { display: block; }
   .wh-history thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .wh-history tbody tr {
@@ -60,7 +76,17 @@
   .wh-history .cs-pager { padding: 12px 16px; }
   .wh-note { padding-inline: 16px; }
 }
+@container (max-width: 460px) {
+  .wh-history .wh-toolbar { gap: 8px; }
+  .wh-tabs { gap: 14px; }
+  .wh-tabs button { font-size: 13px; }
+  .wh-tabs svg { display: none; }
+  .wh-toolbar > span { font-size: 11px; line-height: 1.35; overflow-wrap: normal; }
+}
 @container (max-width: 350px) {
+  .wh-tabs { gap: 10px; }
+  .wh-tabs button { font-size: 12px; }
+  .wh-history .wh-toolbar { gap: 6px; }
   .wh-history tbody tr { gap: 9px; padding-inline: 12px; }
   .wh-history tbody td, .wh-history tbody td:is(:first-child,:last-child) { font-size: 12px; }
   .wh-history header, .wh-history .cs-pager { padding-inline: 12px; }

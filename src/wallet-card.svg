@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 156" fill="none">
+  <defs>
+    <linearGradient id="back" x2=".85" y2="1">
+      <stop stop-color="#314fa2"/><stop offset=".4" stop-color="#638af9"/><stop offset="1" stop-color="#172a5b"/>
+    </linearGradient>
+    <linearGradient id="face" x2=".9" y2="1">
+      <stop stop-color="#d3e8ff"/><stop offset=".18" stop-color="#8abaff"/><stop offset=".44" stop-color="#5279f3"/>
+      <stop offset=".72" stop-color="#3350c9"/><stop offset="1" stop-color="#142d79"/>
+    </linearGradient>
+    <linearGradient id="rim" x2="1" y2=".55">
+      <stop stop-color="#c5deff"/><stop offset=".36" stop-color="#fff"/><stop offset=".69" stop-color="#86adff"/><stop offset="1" stop-color="#4e6fe8"/>
+    </linearGradient>
+    <linearGradient id="chip" x2="1" y2=".6">
+      <stop stop-color="#afc7ff"/><stop offset=".42" stop-color="#fff"/><stop offset=".64" stop-color="#d5e7ff"/><stop offset="1" stop-color="#84a5e8"/>
+    </linearGradient>
+    <linearGradient id="gleam" x2="0" y2="1">
+      <stop stop-color="#fff" stop-opacity=".4"/><stop offset="1" stop-color="#fff" stop-opacity=".02"/>
+    </linearGradient>
+    <clipPath id="bounds"><rect width="134" height="86" rx="11"/></clipPath>
+    <path id="wave" d="M-12 56 Q52 108 85 52 T153 30"/>
+  </defs>
+  <g transform="translate(66 18) rotate(11)">
+    <rect y="3" width="131" height="82" rx="10" fill="#1f367c"/>
+    <rect width="131" height="82" rx="10" fill="url(#back)" stroke="#98bafe" stroke-opacity=".8"/>
+    <path d="M0 16H131V33H0z" fill="#10235b" opacity=".78"/>
+    <rect x="95" y="41" width="26" height="5" rx="2.5" fill="#b5ccff" opacity=".56"/>
+  </g>
+  <g transform="translate(27 52) rotate(-13)">
+    <rect y="4" width="134" height="86" rx="11" fill="#1c347b" stroke="#6e96ff" stroke-opacity=".7"/>
+    <rect y="2" width="134" height="86" rx="11" fill="url(#back)"/>
+    <g clip-path="url(#bounds)">
+      <rect width="134" height="86" fill="url(#face)"/>
+      <path d="M-10 80C8 53 90 54 98-4H-10Z" fill="url(#gleam)"/>
+      <g stroke="#bfdcff" opacity=".38" stroke-width=".65">
+        <use href="#wave"/><use href="#wave" y="4"/><use href="#wave" y="8"/><use href="#wave" y="12"/>
+        <use href="#wave" y="16"/><use href="#wave" y="20"/><use href="#wave" y="24"/><use href="#wave" y="28"/>
+        <use href="#wave" y="32"/><use href="#wave" y="36"/><use href="#wave" y="40"/><use href="#wave" y="44"/>
+      </g>
+    </g>
+    <rect width="134" height="86" rx="11" stroke="url(#rim)" stroke-width="1.4"/>
+    <g transform="translate(14 16)">
+      <rect width="26" height="20" rx="4" fill="url(#chip)" stroke="#edf7ff"/>
+      <path d="M0 6h7q2 0 2 2v4q0 2-2 2H0M26 6h-7q-2 0-2 2v4q0 2 2 2h7M9 0v3h8V0M9 20v-3h8v3" stroke="#637cc5" opacity=".75"/>
+    </g>
+    <path d="M109 20q3 4 0 8m4-11q6 7 0 14m4-17q9 10 0 20" stroke="white" opacity=".9" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M16 64H82" stroke="white" opacity=".84" stroke-width="4" stroke-linecap="round" stroke-dasharray="0 7"/>
+    <g transform="translate(110 62) rotate(-19)" stroke="#e1eeff">
+      <circle r="10.6" stroke-width="2.2"/><ellipse rx="15.5" ry="4.6" stroke-width="1.3"/><circle r="3.4" fill="#fff"/>
+    </g>
+  </g>
+</svg>

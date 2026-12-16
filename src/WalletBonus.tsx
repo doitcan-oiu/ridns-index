@@ -1,12 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { CircleAlert, LoaderCircle, RefreshCw, Ticket, X } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ArrowRight, Check, CircleAlert, LoaderCircle, TicketPercent, X } from 'lucide-react'
 import { api } from './api'
 import { useApp } from './app-context'
-import type { BonusCatalog, BonusOffer } from './bonus'
-import { message, pageSize, useCurrency, useFormats, useNotice, useResource } from './console-ui'
+import type { BonusOffer } from './bonus'
+import { message, useCurrency, useFormats, useNotice, useResource } from './console-ui'
 import { useI18n } from './i18n'
-import type { SubscriptionSelf } from './types'
-import { HistoryTable } from './WalletHistory'
+import { WalletBalance } from './WalletBalance'
 import { bonusWallet, canPrioritizeSubscriptions, timestamp, validity } from './wallet-bonus'
 import './wallet-subscriptions.css'
 import './wallet-bonus.css'
@@ -118,119 +117,89 @@ function Confirmation({ action, preference, close, refresh }: {
   </dialog>
 }
 
-function BonusPanel({ catalog, subscriptions, refresh }: {
-  catalog: BonusCatalog; subscriptions: SubscriptionSelf; refresh: () => void
-}) {
+export function useWalletBonus() {
+  const { value: source, error, retry } = useResource(useCallback(async () => {
+    const catalog = await api.bonuses()
+    const subscriptions = catalog.plan_ids.length || catalog.campaigns.length
+      ? await api.subscriptions() : { active: [], all: [], billing_preference: '' }
+    return { catalog, subscriptions }
+  }, []), true)
+  const [tick, setTick] = useState(0)
+  const value = useMemo(() => source && ({
+    ...bonusWallet(source.catalog, source.subscriptions, Math.floor(Date.now() / 1000)),
+    preference: source.subscriptions.billing_preference,
+  }), [source, tick])
+  const next = value?.nextChange
+  useEffect(() => {
+    if (!next || !Number.isFinite(next)) return
+    const timer = window.setTimeout(() => setTick(n => n + 1), Math.min(2147483647, next * 1000 - Date.now()))
+    return () => window.clearTimeout(timer)
+  }, [next, tick])
+  return { value, error, retry }
+}
+
+export function WalletBonus({ resource }: { resource: ReturnType<typeof useWalletBonus> }) {
   const { locale, t } = useI18n()
   const { amount } = useCurrency()
   const { dateTime, count } = useFormats()
   const [action, setAction] = useState<Action | null>(null)
-  const [index, setIndex] = useState(1)
-  const [size, setSize] = useState(pageSize)
-  const [now, setNow] = useState(() => Math.floor(Date.now() / 1000))
-  const { credits, remaining, offers, pending, nextChange } = bonusWallet(catalog, subscriptions, now)
-  useEffect(() => {
-    if (!Number.isFinite(nextChange)) return
-    const timer = window.setTimeout(() => setNow(Math.floor(Date.now() / 1000)),
-      Math.min(2147483647, nextChange * 1000 - Date.now()))
-    return () => clearTimeout(timer)
-  }, [now, nextChange])
-  if (!offers.length && !credits.length && !pending.length && !action) return null
-
-  const labels = {
-    active: t('可使用', 'Available'), scheduled: t('未生效', 'Scheduled'), expired: t('已过期', 'Expired'),
-    cancelled: t('已取消', 'Cancelled'), exhausted: t('已用完', 'Used up'), inactive: t('已失效', 'Inactive'),
-  }
+  const { value, error, retry: refresh } = resource
+  const active = value?.credits.filter(item => item.status === 'active').length
+  const canChange = value && value.remaining > 0 && canPrioritizeSubscriptions(value.preference)
+  const offers = value?.offers ?? []
   const claimLabels = {
     available: t('领取赠金券', 'Claim bonus'), repeat: t('再次领取', 'Claim again'),
     pending: t('发放中', 'Pending'), limit: t('已达限领次数', 'Limit reached'), full: t('名额已满', 'No spots left'),
   }
-  const preference = subscriptions.billing_preference
-  const order = preference === 'wallet_only' ? t('仅余额', 'Wallet only')
-    : preference === 'wallet_first' ? t('余额优先', 'Wallet first')
-    : preference === 'subscription_only' ? t('仅订阅', 'Subscriptions only')
-    : preference === 'subscription_first' ? t('订阅优先', 'Subscriptions first') : t('未确认', 'Unknown')
-  const canChange = remaining > 0 && canPrioritizeSubscriptions(preference)
-  const refreshLabel = t('刷新赠金', 'Refresh bonus credits')
-  const rows = [
-    ...pending.map(offer => ({ id: 'offer-' + offer.id, cells: [
-      offer.title, amount(offer.plan.total_amount, true), '—', '—', '—',
-      <span className="cs-status" data-status="pending"><i />{offer.claim === 'pending' ? t('发放中', 'Pending') : t('已领取', 'Claimed')}</span>,
-    ] })),
-    ...credits.map(({ sub, title, status, left }) => ({ id: sub.id, cells: [
-      title || t('赠金券 #', 'Bonus #') + sub.plan_id,
-      amount(sub.amount_total, true), amount(left, true), timestamp(sub.start_time, dateTime), timestamp(sub.end_time, dateTime),
-      <span className="cs-status" data-status={status}><i />{labels[status]}</span>,
-    ] })),
-  ]
-  const page = Math.min(index, Math.max(1, Math.ceil(rows.length / size)))
   return <>
-    <section className="console-panel wb-bonus" aria-labelledby="wb-title">
-      <header>
-        <div className="wb-balance">
-          <h2 id="wb-title"><Ticket size={17} />{t('可用赠金', 'Bonus balance')}
-            <button type="button" className="ui-icon" aria-label={refreshLabel} title={refreshLabel} onClick={refresh}><RefreshCw size={15} /></button>
-          </h2>
-          <strong aria-live="polite">{amount(remaining, true)}</strong>
-        </div>
-        <div className="wb-rules">
-          <div>{t('扣费顺序', 'Billing preference')}<b>{order}</b>
-            {canChange && <button type="button" onClick={() => setAction('preference')}>{t('设为订阅优先', 'Use subscriptions first')}</button>}
-          </div>
-          <p>{preference === 'wallet_only'
-            ? t('当前只扣钱包余额，赠金暂不会使用。', 'Wallet-only billing leaves your bonus unused.')
-            : t('赠金券与普通订阅按到期先后尝试扣费，单笔请求不拆分扣费。',
-              'Bonus credits and regular subscriptions are tried in order of expiry. Charges are not split across balances.')}</p>
-        </div>
-      </header>
-      {offers.map(offer => {
-        const canClaim = offer.state === 'available' || offer.state === 'repeat'
-        const label = claimLabels[offer.state]
-        return <article key={offer.id} className="wb-offer">
-          <div className="wb-value">
-            <strong>{amount(offer.plan.total_amount, true)}</strong>
-            <span>{t('有效期 ', 'Valid for ') + validity(offer.plan, locale)}</span>
-          </div>
-          <div className="wb-description">
-            <h3>{offer.title}</h3>
-            {offer.description && <p>{offer.description}</p>}
-            <div>
-              <span className="wb-progress">{t(
-                '你已领取 ' + count.format(offer.claimed) + ' / ' + count.format(offer.max_claims_per_user) + ' 次',
-                'You claimed ' + count.format(offer.claimed) + ' of ' + count.format(offer.max_claims_per_user),
-              )}</span>
-              <span>{t('剩余名额 ' + count.format(offer.remaining) + ' / ' + count.format(offer.stock) + ' 人',
-                count.format(offer.remaining) + ' of ' + count.format(offer.stock) + ' spots left')}</span>
+    <WalletBalance bonus quota={value?.remaining} refresh={refresh} busy={!value && !error}
+      prioritize={canChange ? () => setAction('preference') : undefined}>
+      {error ? <div className="wb-error" role="status">
+        <CircleAlert size={15} />{t('暂时无法获取赠金信息', 'Bonus information unavailable')} · {error}
+        <button type="button" onClick={refresh}>{t('重试', 'Retry')}</button>
+      </div> : <>
+        <span>{t('有效赠金券', 'Active vouchers')}</span>
+        <span>{active === undefined ? '—' : count.format(active) + t(' 张', '')}</span>
+      </>}
+    </WalletBalance>
+    {!!offers.length && <section className="wb-bonus" aria-labelledby="wb-title">
+      <h2 id="wb-title"><TicketPercent size={17} />{t('赠金券', 'Bonus vouchers')}</h2>
+      <div className="wb-offers">
+        {offers.map(offer => {
+          const canClaim = offer.state === 'available' || offer.state === 'repeat'
+          const label = claimLabels[offer.state]
+          const value = amount(offer.plan.total_amount, true)
+          const duration = validity(offer.plan, locale)
+          return <article key={offer.id} className="wb-offer" data-state={offer.state}>
+            <div className="wb-face">
+              <div className="wb-value">
+                <strong data-long={value.length > 7}>{value}</strong>
+                <span>{t('有效期 ' + duration, 'Valid for ' + duration)}</span>
+              </div>
+              <h3>{offer.title}</h3>
+              {offer.description && <p>{offer.description}</p>}
+              {offer.ends_at > 0 && <p>{t('领取截止 ', 'Claim by ') + timestamp(offer.ends_at, dateTime)}</p>}
               {offer.state === 'repeat' && offer.remaining === 0 &&
-                <span>{t('你已参与，仍可继续领取', 'You already have a spot and can claim again.')}</span>}
-              {offer.ends_at > 0 && <span>{t('领取截止 ', 'Claim by ') + timestamp(offer.ends_at, dateTime)}</span>}
+                <p>{t('你已参与，仍可继续领取', 'You already have a spot and can claim again.')}</p>}
             </div>
-          </div>
-          <button type="button" className={canClaim ? 'ui-primary' : 'ui-button'} disabled={!canClaim}
-            onClick={() => setAction(offer)} aria-label={label + ' · ' + offer.title}>
-            {label}
-          </button>
-        </article>
-      })}
-      {action && <Confirmation action={action} preference={preference} refresh={refresh} close={() => setAction(null)} />}
-    </section>
-    {!!rows.length && <HistoryTable title={t('赠金领取记录', 'Bonus history')} refreshLabel={t('刷新赠金记录', 'Refresh bonus history')}
-      retry={refresh} columns={[t('活动', 'Campaign'), t('赠金额度', 'Credit'), t('可用赠金', 'Remaining'), t('生效时间', 'Starts'), t('到期时间', 'Expires'), t('状态', 'Status')]}
-      rows={rows.slice((page - 1) * size, page * size)} empty={t('暂无领取记录', 'No bonuses claimed')}
-      page={page} size={size} total={rows.length} change={(p, n) => { setIndex(p); setSize(n) }} />}
+            <div className="wb-stub">
+              <div>
+                <p>{t('已领 ' + count.format(offer.claimed) + ' / ' + count.format(offer.max_claims_per_user) + ' 次',
+                  'Claimed ' + count.format(offer.claimed) + ' of ' + count.format(offer.max_claims_per_user))}</p>
+                <p>{t('剩余名额 ' + count.format(offer.remaining) + ' / ' + count.format(offer.stock) + ' 人',
+                  count.format(offer.remaining) + ' of ' + count.format(offer.stock) + ' spots left')}</p>
+              </div>
+              <button type="button" disabled={!canClaim} onClick={() => setAction(offer)}
+                aria-label={label + ' · ' + offer.title}>
+                {offer.state === 'limit' && <Check size={15} />}
+                {label}
+                {canClaim && <ArrowRight size={15} />}
+              </button>
+            </div>
+          </article>
+        })}
+      </div>
+    </section>}
+    {action && value && <Confirmation action={action} preference={value.preference} refresh={refresh} close={() => setAction(null)} />}
   </>
-}
-
-export function WalletBonus() {
-  const { t } = useI18n()
-  const { value, error, retry } = useResource(useCallback(async () => {
-    const offers = await api.bonuses()
-    if (!offers.plan_ids.length && !offers.campaigns.length) return null
-    return { catalog: offers, subscriptions: await api.subscriptions() }
-  }, []), true)
-  if (error) return <div className="console-panel wb-error" role="status">
-    <CircleAlert size={15} />{t('暂时无法获取赠金信息', 'Bonus information unavailable')} · {error}
-    <button type="button" onClick={retry}>{t('重试', 'Retry')}</button>
-  </div>
-  return value && <BonusPanel {...value} refresh={retry} />
 }

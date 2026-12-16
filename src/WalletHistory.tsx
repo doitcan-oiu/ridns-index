@@ -1,5 +1,5 @@
-import { useCallback, useState, type ReactNode } from 'react'
-import { Copy, History, ReceiptText, RefreshCw } from 'lucide-react'
+import { useCallback, useId, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { Copy, History, ReceiptText, RefreshCw, Ticket } from 'lucide-react'
 import { api } from './api'
 import { useApp } from './app-context'
 import { Feedback, Pager, pageSize, useCurrency, useFormats, useResource } from './console-ui'
@@ -7,7 +7,7 @@ import { useI18n, type Translate } from './i18n'
 import { PaymentIcon } from './PaymentIcon'
 import type { SubscriptionPlan, SubscriptionSelf, TopUpInfo } from './types'
 import { topUpAmounts } from './wallet-api'
-import { timestamp } from './wallet-bonus'
+import { type bonusWallet, timestamp } from './wallet-bonus'
 import './wallet-history.css'
 
 function Status({ value }: { value: string }) {
@@ -22,20 +22,21 @@ function Status({ value }: { value: string }) {
   return <span className="cs-status" data-status={value}><i />{label}</span>
 }
 
-export function HistoryTable({ title, period, refreshLabel, retry, error, columns, rows, empty, note, page, size, total, change }: {
+type HistoryData = {
   title: string; period?: string; refreshLabel: string; retry: () => void; error?: string
   columns: string[]; rows?: { id: number | string; cells: ReactNode[] }[]; empty: string; note?: string
   page: number; size: number; total: number; change: (page: number, size: number) => void
-}) {
+}
+
+function HistoryRefresh({ refreshLabel, retry, rows, error }: HistoryData) {
   const loading = !rows && !error
-  return <section className="console-panel wh-history" aria-label={title}>
-    <header>
-      <h2>{period ? <ReceiptText size={17} /> : <History size={17} />}{title}</h2>
-      {period && <span>{period}</span>}
-      <button type="button" className="ui-icon" aria-label={refreshLabel} title={refreshLabel} onClick={retry} disabled={loading}>
-        <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
-      </button>
-    </header>
+  return <button type="button" className="ui-icon" aria-label={refreshLabel} title={refreshLabel} onClick={retry} disabled={loading}>
+    <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
+  </button>
+}
+
+function HistoryRows({ title, retry, error, columns, rows, empty, note, page, size, total, change }: HistoryData) {
+  return <>
     {!rows ? <Feedback error={error} retry={retry} /> : !rows.length ? <p className="cs-empty" role="status">{empty}</p>
       : <table aria-label={title}>
         <thead><tr>{columns.map(label => <th key={label} scope="col">{label}</th>)}</tr></thead>
@@ -48,6 +49,16 @@ export function HistoryTable({ title, period, refreshLabel, retry, error, column
       </table>}
     {note && <p className="wh-note">{note}</p>}
     {total > 0 && <Pager label={title} page={page} size={size} total={total} change={change} />}
+  </>
+}
+
+function HistoryTable(data: HistoryData) {
+  return <section className="console-panel wh-history" aria-label={data.title}>
+    <header>
+      <h2><History size={17} />{data.title}</h2>
+      <HistoryRefresh {...data} />
+    </header>
+    <HistoryRows {...data} />
   </section>
 }
 
@@ -73,14 +84,14 @@ function methodName(type: string, t: Translate, info?: TopUpInfo) {
       : type === 'balance' ? t('余额支付', 'Wallet balance') : type)
 }
 
-export function TopUpHistory({ info }: { info?: TopUpInfo }) {
+function useTopUpHistory(info: TopUpInfo | undefined, version: number): HistoryData {
   const { t, locale } = useI18n()
   const { site } = useApp()
   const { amount } = useCurrency()
   const { dateTime } = useFormats()
   const [page, setPage] = useState(1)
   const [size, setSize] = useState(pageSize)
-  const list = useResource(useCallback(() => api.topUps(page, size), [page, size]))
+  const list = useResource(useCallback(() => api.topUps(page, size), [page, size, version]))
   const rows = list.value?.items.map(item => {
     const type = item.payment_method === 'waffo_pancake' ? 'waffo-pancake' : item.payment_method || item.payment_provider || ''
     const name = methodName(type, t, info)
@@ -99,14 +110,93 @@ export function TopUpHistory({ info }: { info?: TopUpInfo }) {
       <Status value={item.status} />,
     ] }
   })
-  return <HistoryTable title={t('充值记录', 'Top-up history')} period={t('近 30 天', 'Last 30 days')}
-    refreshLabel={t('刷新充值记录', 'Refresh top-up history')} retry={list.retry} error={list.error}
-    columns={[t('订单号', 'Order number'), t('支付方式', 'Payment method'), t('充值额度', 'Top-up credit'),
-      t('订单金额', 'Order amount'), t('创建时间', 'Created'), t('状态', 'Status')]}
-    rows={rows} empty={t('近 30 天暂无充值记录', 'No top-ups in the last 30 days')}
-    note={list.value?.items.some(item => !item.currency || item.payment_method === 'stripe')
-      ? t('未显示的支付金额或币种，请以支付凭证为准。', 'Check your receipt for any missing payment amounts or currencies.') : undefined}
-    page={page} size={size} total={list.value?.total ?? 0} change={(p, n) => { setPage(p); setSize(n) }} />
+  return {
+    title: t('充值记录', 'Top-up history'), period: t('近 30 天', 'Last 30 days'),
+    refreshLabel: t('刷新充值记录', 'Refresh top-up history'), retry: list.retry, error: list.error,
+    columns: [t('订单号', 'Order number'), t('支付方式', 'Payment method'), t('充值额度', 'Top-up credit'),
+      t('订单金额', 'Order amount'), t('创建时间', 'Created'), t('状态', 'Status')],
+    rows, empty: t('近 30 天暂无充值记录', 'No top-ups in the last 30 days'),
+    note: list.value?.items.some(item => !item.currency || item.payment_method === 'stripe')
+      ? t('未显示的支付金额或币种，请以支付凭证为准。', 'Check your receipt for any missing payment amounts or currencies.') : undefined,
+    page, size, total: list.value?.total ?? 0, change: (p, n) => { setPage(p); setSize(n) },
+  }
+}
+
+type BonusResource = { value?: ReturnType<typeof bonusWallet>; error?: string; retry: () => void }
+
+function useBonusHistory({ value, error, retry }: BonusResource): HistoryData {
+  const { t } = useI18n()
+  const { amount } = useCurrency()
+  const { dateTime } = useFormats()
+  const [index, setIndex] = useState(1)
+  const [size, setSize] = useState(pageSize)
+  const labels = {
+    active: t('可使用', 'Available'), scheduled: t('未生效', 'Scheduled'), expired: t('已过期', 'Expired'),
+    cancelled: t('已取消', 'Cancelled'), exhausted: t('已用完', 'Used up'), inactive: t('已失效', 'Inactive'),
+  }
+  const entries = value && [...value.pending, ...value.credits]
+  const total = entries?.length ?? 0
+  const page = Math.min(index, Math.max(1, Math.ceil(total / size)))
+  const rows = entries?.slice((page - 1) * size, page * size).map(entry => {
+    if ('claim' in entry) return { id: 'offer-' + entry.id, cells: [
+      entry.title, amount(entry.plan.total_amount, true), '—', '—', '—',
+      <span className="cs-status" data-status="pending"><i />{entry.claim === 'pending' ? t('发放中', 'Pending') : t('已领取', 'Claimed')}</span>,
+    ] }
+    const { sub, title, status, left } = entry
+    return { id: sub.id, cells: [
+      title || t('赠金券 #', 'Bonus #') + sub.plan_id,
+      amount(sub.amount_total, true), amount(left, true), timestamp(sub.start_time, dateTime), timestamp(sub.end_time, dateTime),
+      <span className="cs-status" data-status={status}><i />{labels[status]}</span>,
+    ] }
+  })
+  return {
+    title: t('赠金领取记录', 'Bonus history'), refreshLabel: t('刷新赠金记录', 'Refresh bonus history'), retry, error,
+    columns: [t('活动', 'Campaign'), t('赠金额度', 'Credit'), t('可用赠金', 'Remaining'), t('生效时间', 'Starts'),
+      t('到期时间', 'Expires'), t('状态', 'Status')],
+    rows, empty: t('暂无领取记录', 'No bonuses claimed'),
+    page, size, total, change: (p, n) => { setIndex(p); setSize(n) },
+  }
+}
+
+export function WalletHistory({ info, bonus, version }: { info?: TopUpInfo; bonus: BonusResource; version: number }) {
+  const { t } = useI18n()
+  const id = useId()
+  const [selected, setSelected] = useState(0)
+  const tabs = [useTopUpHistory(info, version), useBonusHistory(bonus)]
+  const active = tabs[selected]
+  const label = t('钱包记录', 'Wallet history')
+
+  function navigate(event: KeyboardEvent<HTMLDivElement>) {
+    let next: number
+    switch (event.key) {
+      case 'ArrowLeft': next = (selected + tabs.length - 1) % tabs.length; break
+      case 'ArrowRight': next = (selected + 1) % tabs.length; break
+      case 'Home': next = 0; break
+      case 'End': next = tabs.length - 1; break
+      default: return
+    }
+    event.preventDefault()
+    setSelected(next)
+    event.currentTarget.querySelectorAll<HTMLButtonElement>('[role=tab]')[next].focus()
+  }
+
+  return <section className="console-panel wh-history" aria-label={label}>
+    <header className="wh-toolbar">
+      <div className="wh-tabs" role="tablist" aria-label={label} onKeyDown={navigate}>
+        {tabs.map(({ title }, index) => <button key={index} type="button" role="tab" id={id + '-tab-' + index}
+          aria-controls={id + '-panel-' + index} aria-selected={selected === index}
+          tabIndex={selected === index ? 0 : -1} onClick={() => setSelected(index)}>
+          {index === 0 ? <ReceiptText size={16} /> : <Ticket size={16} />}{title}
+        </button>)}
+      </div>
+      {active.period && <span>{active.period}</span>}
+      <HistoryRefresh {...active} />
+    </header>
+    {tabs.map((tab, index) => <div role="tabpanel" key={index} id={id + '-panel-' + index}
+      aria-labelledby={id + '-tab-' + index} hidden={selected !== index} tabIndex={0}>
+      {selected === index && <HistoryRows {...tab} />}
+    </div>)}
+  </section>
 }
 
 export function SubscriptionHistory({ value, plans, error, retry }: {

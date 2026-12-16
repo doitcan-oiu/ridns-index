@@ -1,12 +1,13 @@
 import { useCallback, useState, type FormEvent } from 'react'
-import { ArrowUpRight, Check, Gift, LoaderCircle, RefreshCw, Wallet as WalletIcon } from 'lucide-react'
+import { ArrowUpRight, Check, Gift, LoaderCircle } from 'lucide-react'
 import { api, isDemo } from './api'
 import { useApp } from './app-context'
 import { checkoutUrl } from './checkout'
 import { Feedback, Heading, message, useCurrency, useNotice, useResource } from './console-ui'
 import { useI18n } from './i18n'
-import { TopUpHistory } from './WalletHistory'
-import { WalletBonus } from './WalletBonus'
+import { WalletHistory } from './WalletHistory'
+import { WalletBalance } from './WalletBalance'
+import { WalletBonus, useWalletBonus } from './WalletBonus'
 import { WalletTopUp } from './WalletTopUp'
 import './wallet.css'
 
@@ -15,25 +16,16 @@ function Balance() {
   const { user, refreshUser, toast } = useApp()
   const { amount } = useCurrency()
   const [busy, setBusy] = useState(false)
-  const refreshLabel = t('刷新余额', 'Refresh balance')
   async function refresh() {
     setBusy(true)
     try { await refreshUser() }
     catch { toast(t('无法刷新余额，请稍后重试。', 'Could not refresh your balance. Try again later.')) }
     finally { setBusy(false) }
   }
-  return <section className="console-panel wallet-balance">
-    <h2><WalletIcon size={17} />{t('可用余额', 'Balance')}
-      <button type="button" className="ui-icon" aria-label={refreshLabel} title={refreshLabel} onClick={refresh} disabled={busy}>
-        <RefreshCw size={15} className={busy ? 'animate-spin' : ''} />
-      </button>
-    </h2>
-    <strong aria-live="polite" title={amount(user!.quota, true)}>{amount(user!.quota)}</strong>
-    <div className="wallet-spent">
-      <span>{t('累计消费', 'Total spent')}</span>
-      <span title={amount(user!.used_quota, true)}>{amount(user!.used_quota)}</span>
-    </div>
-  </section>
+  return <WalletBalance quota={user!.quota} refresh={refresh} busy={busy}>
+    <span>{t('累计消费', 'Total spent')}</span>
+    <span title={amount(user!.used_quota, true)}>{amount(user!.used_quota)}</span>
+  </WalletBalance>
 }
 
 function Redeem({ enabled }: { enabled: boolean }) {
@@ -94,6 +86,7 @@ export default function Wallet() {
   const [historyVersion, refreshHistory] = useState(0)
   const config = useResource(useCallback(() => api.topUpInfo(), []), true)
   const info = config.value
+  const bonus = useWalletBonus()
   const link = checkoutUrl(info?.link) || checkoutUrl(site.top_up_link)
   return <>
     <Heading>
@@ -103,11 +96,11 @@ export default function Wallet() {
     </Heading>
     <div className="cs-wallet">
       <Balance />
-      <Redeem enabled={info?.redemption !== false} />
+      <WalletBonus resource={bonus} />
     </div>
-    <WalletBonus />
+    <Redeem enabled={info?.redemption !== false} />
     {info ? <WalletTopUp info={info} onComplete={() => refreshHistory(n => n + 1)} />
       : <section className="console-panel"><Feedback {...config} /></section>}
-    <TopUpHistory info={info} key={historyVersion} />
+    <WalletHistory info={info} bonus={bonus} version={historyVersion} />
   </>
 }
