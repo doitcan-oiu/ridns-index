@@ -6,7 +6,7 @@ import { demoEndpointLatency } from './demo'
 import { useApp } from './app-context'
 import { useI18n } from './i18n'
 import { Endpoint } from './console-ui'
-import { measureLatency, readApiEndpoints, type ApiEndpoint, type Latency } from './api-endpoints'
+import { latencyBars, measureLatency, readApiEndpoints, type ApiEndpoint, type Latency } from './api-endpoints'
 import './api-endpoints.css'
 
 function useLatency(routes: ApiEndpoint[]) {
@@ -59,7 +59,7 @@ function Reading({ result }: { result?: Latency }) {
       : t('浏览器未收到响应，请检查网络或稍后重试。', 'No response in the browser. Check your connection or try again.')
     return <span className="ep-reading" title={hint}>{states[result.status]}</span>
   }
-  return <span className="ep-reading ep-time" data-bars={result.ms <= 100 ? 3 : result.ms <= 250 ? 2 : 1}>
+  return <span className="ep-reading ep-time" data-bars={latencyBars(result.ms)}>
     <i aria-hidden><i/><i/><i/></i>{result.ms} ms
   </span>
 }

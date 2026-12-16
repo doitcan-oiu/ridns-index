@@ -727,6 +727,25 @@ export function createGateway(storage = globalThis.window?.localStorage): Gatewa
     async createToken(input) {
       await current('/token/', 'POST', input)
     },
+    async updateToken(id, changes) {
+      // PUT replaces settings, including the remaining quota. Re-read the masked
+      // record so edits don't roll back spending or restrictions since page load.
+      const { data } = await accountRequest<Token>('/token/' + id)
+      if (data?.id !== id || typeof data.name !== 'string' || typeof data.group !== 'string' ||
+        !Number.isSafeInteger(data.expired_time) || !Number.isSafeInteger(data.remain_quota) ||
+        typeof data.unlimited_quota !== 'boolean' || typeof data.model_limits_enabled !== 'boolean' ||
+        typeof data.model_limits !== 'string' || (data.allow_ips !== null && typeof data.allow_ips !== 'string') ||
+        typeof data.cross_group_retry !== 'boolean') {
+        throw new Error(t('密钥设置不完整，未保存修改。请刷新后重试。', 'Incomplete key settings. Refresh and try again.'))
+      }
+      const group = changes.group ?? data.group
+      await current('/token/', 'PUT', {
+        id, group, name: changes.name ?? data.name, expired_time: changes.expired_time ?? data.expired_time,
+        unlimited_quota: changes.unlimited_quota ?? data.unlimited_quota, remain_quota: changes.remain_quota ?? data.remain_quota,
+        model_limits_enabled: data.model_limits_enabled, model_limits: data.model_limits, allow_ips: data.allow_ips,
+        cross_group_retry: group === 'auto' && data.cross_group_retry,
+      })
+    },
     async tokenKey(id) {
       const { data } = await current<{ key: string }>('/token/' + id + '/key', 'POST')
       if (!data?.key || data.key.includes('*')) throw new Error(t('未能获取完整密钥，请检查后端版本。', 'Could not retrieve the full API key. Check the server version.'))

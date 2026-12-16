@@ -27,7 +27,7 @@ export function isPortalRequest(method: string, path: string) {
   const route = path.slice(5)
   if (method === 'GET' && route.startsWith('oauth/')) return validProvider(route.slice(6))
   switch (method) {
-    case 'GET': return reads.has(route) || /^user\/[1-9]\d*$/.test(route) ||
+    case 'GET': return reads.has(route) || /^(user|token)\/[1-9]\d*$/.test(route) ||
       /^task\/[A-Za-z0-9_~-][A-Za-z0-9._~-]{0,190}\/artifacts$/.test(route)
     case 'POST': return posts.has(route) || /^token\/\d+\/key$/.test(route) ||
       /^user\/passkey\/(login|register|verify)\/(begin|finish)$/.test(route) ||

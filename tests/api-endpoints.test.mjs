@@ -1,6 +1,6 @@
 import test, { beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
-import { measureLatency, readApiEndpoints } from '../src/api-endpoints.ts'
+import { latencyBars, measureLatency, readApiEndpoints } from '../src/api-endpoints.ts'
 import { createDemo, demoEndpointLatency } from '../src/demo.ts'
 import { languageSettings, setLanguage } from '../src/language.ts'
 
@@ -70,6 +70,10 @@ test('malformed lists and invalid, relative or credentialed URLs cannot become e
   ]
   assert.deepEqual(readApiEndpoints({ api_info }), [{ name: 'edge.example', description: '', url: endpoint }])
   assert.equal(fetch.mock.callCount(), 0)
+})
+
+test('latency bars switch after 100 ms and 300 ms', () => {
+  assert.deepEqual([0, 100, 101, 250, 251, 300, 301].map(latencyBars), [3, 3, 2, 2, 2, 2, 1])
 })
 
 test('latency measures one anonymous HEAD to the configured URL even with an opaque response', async () => {

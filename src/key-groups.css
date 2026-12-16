@@ -176,6 +176,11 @@
   .cs-key-create form { gap: 8px; padding-block: 10px; }
   .cs-key-create .cs-key-actions { gap: 6px; padding-top: 8px; }
 }
+@media (max-width: 639px) and (max-height: 740px) {
+  .cs-key-create form[data-mode=edit] { gap: 8px; padding-block: 10px; }
+  .cs-key-create [data-mode=edit] .kg:has([data-many=true]) { min-height: 244px; }
+  .cs-key-create [data-mode=edit] .cs-key-actions p { flex: 1; min-width: 0; }
+}
 @media (pointer: coarse) {
   .kg-search input { font-size: 16px; }
   .kg-search input::placeholder { font-size: 13px; }

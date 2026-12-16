@@ -574,6 +574,12 @@ export function createDemo(): Gateway {
       })
       save(data)
     },
+    async updateToken(id, changes) {
+      const data = account()
+      const token = findToken(data, id)
+      Object.assign(token, changes)
+      save(data)
+    },
     async tokenKey(id) { return findToken(account(), id).key },
     async setTokenStatus(id, status) {
       const data = account()

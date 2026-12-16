@@ -25,7 +25,7 @@ export default function ConsoleKeys() {
   const search = useRef<HTMLInputElement>(null)
   const generation = useRef(0)
   const list = useResource(useCallback(() => api.tokens(page, size, keyword), [page, size, keyword]), true)
-  const current = action?.mode === 'delete' && isDemo
+  const current = (action?.mode === 'delete' || action?.mode === 'edit') && isDemo
     ? { ...action, token: list.value?.items.find(row => row.id === action.token.id) ?? action.token }
     : action
   const columns = [
@@ -41,6 +41,12 @@ export default function ConsoleKeys() {
       col.key === 'created' || col.key === 'expires' ? 100 : 90
   ), 0)
   const searchLabel = t('搜索密钥', 'Search keys')
+  // Renaming the last match on a filtered page can remove the page altogether.
+  useEffect(() => {
+    if (list.value && !list.value.items.length && page > 1) {
+      setPage(Math.max(1, Math.ceil(list.value.total / size)))
+    }
+  }, [list.value, page, size])
   const hide = useCallback(() => {
     generation.current++
     setRevealed(undefined)
@@ -93,7 +99,7 @@ export default function ConsoleKeys() {
     const shown = revealed?.id === id ? revealed.key : undefined
     if (task !== 'copy' || !shown) hide()
     if (task === 'reveal' && shown) return
-    if (task === 'delete') return setAction({ mode: 'delete', token })
+    if (task === 'edit' || task === 'delete') return setAction({ mode: task, token })
     const version = generation.current
     setBusy({ id, task })
     try {

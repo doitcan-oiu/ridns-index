@@ -1,4 +1,17 @@
 import { translate as t } from './language.ts'
+import type { Token, TokenSettings } from './types'
+
+export function tokenChanges(token: Token, input: TokenSettings) {
+  const changes: Partial<TokenSettings> = {}
+  if (input.name !== token.name) changes.name = input.name
+  if (input.group !== (token.group ?? '')) changes.group = input.group
+  if (input.expired_time !== token.expired_time) changes.expired_time = input.expired_time
+  if (input.unlimited_quota !== token.unlimited_quota || (!input.unlimited_quota && input.remain_quota !== token.remain_quota)) {
+    changes.unlimited_quota = input.unlimited_quota
+    changes.remain_quota = input.remain_quota
+  }
+  return changes
+}
 
 // New API treats % as a wildcard. It first escapes ! and _ and then
 // requires at least two UTF-8 bytes for a partial name match.

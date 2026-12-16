@@ -159,7 +159,10 @@ export type Token = {
   unlimited_quota: boolean
   model_limits_enabled: boolean
   model_limits: string
+  allow_ips?: string | null
+  cross_group_retry?: boolean
 }
+export type TokenSettings = Pick<Token, 'name' | 'expired_time' | 'unlimited_quota' | 'remain_quota' | 'group'>
 
 type TimeFilter = { start_timestamp?: number; end_timestamp?: number }
 export type LogScope = 'self' | 'all'
@@ -320,7 +323,8 @@ export interface Gateway extends SettingsGateway, SecurityGateway, AccessGateway
   chatModels(group: string): Promise<string[]>
   chat(model: string, group: string, messages: Message[], signal: AbortSignal, onText: (chunk: string) => void, settings?: ChatSettings): Promise<void>
   tokens(page: number, pageSize: number, keyword?: string): Promise<{ items: Token[]; total: number }>
-  createToken(input: Pick<Token, 'name' | 'expired_time' | 'unlimited_quota' | 'remain_quota' | 'group'>): Promise<void>
+  createToken(input: TokenSettings): Promise<void>
+  updateToken(id: number, changes: Partial<TokenSettings>): Promise<void>
   tokenKey(id: number): Promise<string>
   setTokenStatus(id: number, status: number): Promise<void>
   deleteToken(id: number): Promise<void>

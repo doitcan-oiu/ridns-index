@@ -1,10 +1,10 @@
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { ChevronDown, Copy, Ellipsis, Eye, EyeOff, LoaderCircle, Power, Trash2 } from 'lucide-react'
+import { ChevronDown, Copy, Ellipsis, Eye, EyeOff, LoaderCircle, Pencil, Power, Trash2 } from 'lucide-react'
 import { KeyStatus, useCurrency, useFormats } from './console-ui'
 import { useI18n } from './i18n'
 import type { Token } from './types'
 
-export type KeyTask = 'copy' | 'reveal' | 'toggle' | 'delete'
+export type KeyTask = 'copy' | 'reveal' | 'edit' | 'toggle' | 'delete'
 type KeyColumn = 'name' | 'status' | 'quota' | 'group' | 'key' | 'models' | 'created' | 'expires' | 'actions'
 
 function RowPopup({ label, trigger, children, kind, disabled }: {
@@ -19,8 +19,10 @@ function RowPopup({ label, trigger, children, kind, disabled }: {
     const menu = panel.current!
     const button = anchor.current!
     menu.showPopover?.()
+    let anchorBounds: DOMRect
     function place() {
       const bounds = button.getBoundingClientRect()
+      anchorBounds = bounds
       const left = kind === 'actions' ? bounds.right - menu.offsetWidth : bounds.left
       const top = bounds.bottom + menu.offsetHeight + 12 > window.innerHeight
         ? bounds.top - menu.offsetHeight - 5 : bounds.bottom + 5
@@ -28,6 +30,11 @@ function RowPopup({ label, trigger, children, kind, disabled }: {
       menu.style.top = Math.max(8, top) + 'px'
     }
     function outside(e: Event) {
+      // A pending scroll event can arrive after the user has opened the menu.
+      if (e.type === 'scroll') {
+        const bounds = button.getBoundingClientRect()
+        if (bounds.top === anchorBounds.top && bounds.left === anchorBounds.left) return
+      }
       if (!button.contains(e.target as Node) && !menu.contains(e.target as Node)) setOpen(false)
     }
     place()
@@ -72,6 +79,8 @@ export function KeyRow({ token, columns, shown, run, busy }: {
   const reveal = shown ? t('隐藏密钥', 'Hide key') : t('查看密钥', 'Show key')
   const copy = t('复制密钥', 'Copy key')
   const toggle = token.status === 1 ? t('停用', 'Disable') : t('启用', 'Enable')
+  const canEnable = (token.expired_time === -1 || token.expired_time > Date.now() / 1000) &&
+    (token.unlimited_quota || token.remain_quota > 0)
   const pending = busy?.id === token.id ? busy.task : undefined
   const spinner = <LoaderCircle size={14} className="animate-spin"/>
   const quota = token.unlimited_quota ? t('无限', 'Unlimited') : amount(token.remain_quota, true)
@@ -104,7 +113,8 @@ export function KeyRow({ token, columns, shown, run, busy }: {
     expires: token.expired_time > 0 ? date(token.expired_time) : t('永不过期', 'Never expires'),
     actions: <RowPopup kind="actions" label={t('操作', 'Actions') + ' · ' + token.name}
       disabled={!!busy} trigger={pending === 'toggle' ? spinner : <Ellipsis size={17}/>}>
-      <button type="button" disabled={token.status > 2} onClick={() => run(token, 'toggle')}><Power size={14}/>{toggle}</button>
+      <button type="button" onClick={() => run(token, 'edit')}><Pencil size={14}/>{t('编辑密钥', 'Edit key')}</button>
+      <button type="button" disabled={token.status !== 1 && !canEnable} onClick={() => run(token, 'toggle')}><Power size={14}/>{toggle}</button>
       <button type="button" onClick={() => run(token, 'delete')}><Trash2 size={14}/>{t('删除密钥', 'Delete key')}</button>
     </RowPopup>,
   }

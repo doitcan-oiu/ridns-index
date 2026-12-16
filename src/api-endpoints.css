@@ -26,11 +26,14 @@
 .ep-search button:hover { color: var(--color-fg); }
 .ep-routes > p { padding: 0 16px 12px; font-size: 12px; line-height: 1.7; color: var(--color-muted); }
 
-.ep-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); }
+.ep-grid {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-top: 1px solid var(--color-line); overflow: clip;
+}
 .ep-grid > li {
   container: route / inline-size; min-width: 0; padding: 10px 14px 11px 16px;
   display: flex; flex-direction: column;
-  border-top: 1px solid var(--color-line); box-shadow: 1px 0 var(--color-line);
+  box-shadow: 1px 0 var(--color-line), 0 1px var(--color-line);
 }
 .ep-grid > li:hover { background: #ffffff02; }
 .ep-empty { justify-content: center; border-top: 1px solid var(--color-line); gap: 12px; font-size: 13px; padding: 24px; color: var(--color-muted); }
@@ -49,16 +52,17 @@
 }
 .ep-latency { flex: none; gap: 5px; }
 .ep-reading { color: var(--color-muted); gap: 7px; font-size: 12px; white-space: nowrap; }
-.ep-time { color: #e2e5eb; font: 12px var(--font-mono); }
+.ep-time { color: var(--cs-positive); font: 12px var(--font-mono); }
+.ep-time[data-bars="2"] { color: var(--cs-amber); }
+.ep-time[data-bars="1"] { color: #fb8079; }
 .ep-time > i { display: flex; align-items: end; gap: 2px; height: 12px; }
-.ep-time > i i { width: 3px; height: 4px; background: var(--cs-positive); }
+.ep-time > i i { width: 3px; height: 4px; background: currentColor; }
 .ep-time > i i:nth-child(2) { height: 8px; }
 .ep-time > i i:last-child { height: 12px; }
-.ep-time[data-bars="2"] i i { background: #f4bf6e; }
-.ep-time[data-bars="1"] i i { background: #fb8079; }
 .ep-time[data-bars="2"] i i:last-child, .ep-time[data-bars="1"] i i:nth-child(n+2) { background: #404550; }
 
 @container (max-width: 749px) {
+  .ep-grid { grid-template-columns: minmax(0, 1fr); }
   .ep-routes > header { flex-wrap: wrap; gap: 10px; padding-inline: 12px; }
   .ep-heading { gap: 6px; }
   .ep-heading a { margin-left: 0; padding-left: 8px; }
@@ -68,7 +72,6 @@
   .ep-routes > p { padding-inline: 14px; }
 }
 @container (max-width: 559px) {
-  .ep-grid:has(li + li) { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .ep-grid > li { padding: 10px; }
 }
 @container (max-width: 449px) {

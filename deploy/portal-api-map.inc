@@ -25,6 +25,7 @@ map "$request_method:$uri" $ridns_user_api {
     "~^GET:/api/task/[A-Za-z0-9_~-][A-Za-z0-9._~-]{0,190}/artifacts$"      1;
     ~^(GET|POST|PUT):/api/token/$                                         1;
     ~^GET:/api/token/search$                                              1;
+    ~^GET:/api/token/[1-9][0-9]*$                                         1;
     ~^POST:/api/token/[0-9]+/key$                                         1;
     ~^DELETE:/api/token/[0-9]+$                                           1;
 }

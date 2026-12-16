@@ -5,6 +5,7 @@ import { createGateway, normalizeModels } from '../src/api.ts'
 import { createDemo } from '../src/demo.ts'
 import { languageSettings, setLanguage } from '../src/language.ts'
 import { priceFor } from '../src/pricing.ts'
+import { tokenChanges } from '../src/token.ts'
 
 const user = { id: 1, username: 'local', group: 'default', quota: 500000, used_quota: 30, request_count: 2 }
 const session = { sid: 'test-session' }
@@ -354,6 +355,54 @@ test('legacy session, masked tokens and explicit per-token key access', async t 
   assert.equal(await api.me(), null)
 })
 
+test('key edits leave untouched fields out and change quota mode and amount together', () => {
+  const original = { name: 'group A', group: 'default', expired_time: 1900000017, unlimited_quota: false, remain_quota: 7 }
+  const edit = fields => tokenChanges(original, { ...original, ...fields })
+  assert.deepEqual(edit({}), {})
+  assert.deepEqual(edit({ name: 'group B' }), { name: 'group B' })
+  assert.deepEqual(edit({ group: '', expired_time: -1 }), { group: '', expired_time: -1 })
+  assert.deepEqual(edit({ remain_quota: 500000 }), { unlimited_quota: false, remain_quota: 500000 })
+  assert.deepEqual(edit({ unlimited_quota: true, remain_quota: 0 }), { unlimited_quota: true, remain_quota: 0 })
+  assert.deepEqual(tokenChanges({ ...original, unlimited_quota: true }, original), { unlimited_quota: false, remain_quota: 7 })
+})
+
+test('editing a key preserves the latest remaining quota and restrictions without sending its key or status', async t => {
+  storage.set('ridns.session', '1')
+  const settings = {
+    id: 5, name: 'old', group: 'auto', expired_time: 1900000017, unlimited_quota: false, remain_quota: 123457,
+    model_limits_enabled: true, model_limits: 'gpt-4.1,example/model', allow_ips: '192.0.2.1\n192.0.2.2', cross_group_retry: true,
+  }
+  const calls = routes(t, {
+    'GET /api/token/5': {
+      ...settings, key: '1234**********5678', status: 2, used_quota: 876543, user_id: 1,
+      allow_user_quota_query: false, auto_groups: ['default', 'test'],
+    },
+    'PUT /api/token/': undefined,
+  })
+  const api = createGateway(globalThis.localStorage)
+  const listed = { ...settings, remain_quota: 500000 }
+  await api.updateToken(5, tokenChanges(listed, { ...listed, name: 'new' }))
+  assert.deepEqual(calls.map(call => call.name), ['GET /api/token/5', 'PUT /api/token/'])
+  assert.ok(calls.every(call => call.headers['New-Api-User'] === '1'))
+  assert.deepEqual(calls.at(-1).body, { ...settings, name: 'new' })
+
+  const changes = { group: '', expired_time: -1, unlimited_quota: true, remain_quota: 0 }
+  await api.updateToken(5, changes)
+  assert.deepEqual(calls.slice(2).map(call => call.name), ['GET /api/token/5', 'PUT /api/token/'])
+  assert.deepEqual(calls.at(-1).body, { ...settings, ...changes, cross_group_retry: false })
+})
+
+test('failed or incomplete key lookups prevent edits from overwriting existing settings', async t => {
+  const calls = routes(t, {
+    'GET /api/token/7': Response.json({ success: false, message: 'Key unavailable' }),
+    'GET /api/token/8': { id: 8, name: 'old', group: '', expired_time: -1, unlimited_quota: false, remain_quota: 123457 },
+  })
+  const api = createGateway(globalThis.localStorage)
+  await assert.rejects(api.updateToken(7, { name: 'new' }), /Key unavailable/)
+  await assert.rejects(api.updateToken(8, { name: 'new' }))
+  assert.deepEqual(calls.map(call => call.name), ['GET /api/token/7', 'GET /api/token/8'])
+})
+
 test('key name search requests just one server page, retains model restrictions and masks all keys', async t => {
   storage.set('ridns.session', '1')
   const fields = {
@@ -583,9 +632,18 @@ test('demo is isolated, local-only, supports key lifecycle and one-off balance r
   await api.createToken({ name: 'sample', group: 'default', unlimited_quota: true, remain_quota: 0, expired_time: -1 })
   const first = (await api.tokens(1, 1)).items[0]
   assert.equal(first.name, 'sample')
-  assert.notEqual(first.key, await api.tokenKey(first.id))
+  const key = await api.tokenKey(first.id)
+  assert.notEqual(first.key, key)
   await api.setTokenStatus(first.id, 2)
-  assert.equal((await createDemo().tokens(1, 1)).items[0].status, 2)
+  const changes = {
+    name: 'edited', group: 'test', expired_time: Math.floor(Date.now() / 1000) + 86400,
+    unlimited_quota: false, remain_quota: 123457,
+  }
+  await api.updateToken(first.id, changes)
+  const restored = createDemo()
+  const edited = (await restored.tokens(1, 1, 'edited')).items[0]
+  assert.deepEqual(edited, { ...first, ...changes, status: 2 })
+  assert.equal(await restored.tokenKey(first.id), key)
   await api.deleteToken(first.id)
   await assert.rejects(api.tokenKey(first.id))
   const added = await api.redeem('RIDNS-DEMO')

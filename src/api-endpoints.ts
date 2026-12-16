@@ -3,6 +3,10 @@ import type { Site } from './types.ts'
 export type ApiEndpoint = { name: string; description: string; url: string }
 export type Latency = { status: 'ok'; ms: number } | { status: 'timeout' | 'failed' | 'blocked' }
 
+export function latencyBars(ms: number) {
+  return ms <= 100 ? 3 : ms <= 300 ? 2 : 1
+}
+
 function address(url: string) {
   if (!/^https?:\/\//i.test(url)) return
   try {
