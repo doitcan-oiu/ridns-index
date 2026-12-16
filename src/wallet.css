@@ -4,7 +4,6 @@
   align-items: stretch;
   gap: 18px;
 }
-.cs-wallet > section:not(.wallet-balance) { grid-column: 1 / -1; }
 .wallet-topup { padding: 20px; display: flex; flex-direction: column; gap: 16px; }
 .wallet-balance h2, .wallet-redeem h2, .wallet-topup h2 {
   display: flex; align-items: center; gap: 9px; font-size: 14px; font-weight: 550; min-height: 22px;
@@ -68,6 +67,32 @@
 .wallet-hint { font-size: 12px; }
 .wallet-redeem form { display: flex; grid-area: 1 / 2 / 3; gap: 10px; min-height: 42px; }
 .wallet-redeem input { flex: 1; min-width: 0; }
+@media (min-width: 1024px) {
+  .cs-wallet { container-type: inline-size; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .wallet-balance, .wallet-redeem { padding: clamp(16px, 2cqi, 21px) clamp(14px, 2cqi, 24px); }
+  .wallet-balance::after { background-size: min(41%, 194px) auto; background-position: right 1% center; }
+  .wallet-balance strong { font-size: clamp(28px, 10.5cqi, 42px); max-width: 67%; }
+  .wallet-balance strong[data-long=true] { font-size: clamp(18px, 7cqi, 32px); }
+  .wallet-spent { max-width: 67%; }
+  .wallet-redeem {
+    display: flex; flex-direction: column; align-items: stretch; gap: 10px;
+    border-color: #b399ff38; border-radius: 12px;
+    background:
+      radial-gradient(ellipse 60% 122% at 95% 0%, #a68aff26, transparent),
+      linear-gradient(110deg, #13161e 13%, #aa90ff16), var(--color-panel);
+  }
+  .wallet-redeem h2 { gap: 8px; font-weight: 500; color: #e1e4ed; }
+  .wallet-redeem h2 svg { color: #b99eff; }
+  .wallet-redeem form { gap: 8px; min-height: 40px; }
+  .wallet-redeem input, .wallet-redeem .ui-primary { border-radius: 6px; }
+  .wallet-redeem input { background: #0b0c1499; border-color: #c8beed33; }
+  .wallet-redeem .wallet-hint code { border-radius: 4px; color: #d2c4ff; background: #ac90ff17; }
+}
+@media (min-width: 1024px) and (max-width: 1280px) {
+  .cs-wallet { gap: 12px; }
+  .wallet-redeem input, .wallet-redeem .ui-primary { font-size: 13px; padding-inline: 10px; }
+  .wallet-balance::after { background-position: right bottom 18%; }
+}
 
 .wallet-topup-head, .wallet-checkout, .wallet-methods, .wallet-pay, .wallet-total {
   display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px;
@@ -106,6 +131,7 @@
 .wallet-total > .text-red-400 { color: var(--color-red-400); }
 .wallet-topup [role=alert] { overflow-wrap: anywhere; }
 @media(max-width: 1023px) {
+  .wallet-redeem { grid-column: 1 / -1; }
   .wallet-amounts button { flex-direction: column; }
 }
 @media(max-width: 767px) {

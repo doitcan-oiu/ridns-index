@@ -138,22 +138,18 @@ export function useWalletBonus() {
   return { value, error, retry }
 }
 
-export function WalletBonus({ resource }: { resource: ReturnType<typeof useWalletBonus> }) {
-  const { locale, t } = useI18n()
-  const { amount } = useCurrency()
-  const { dateTime, count } = useFormats()
-  const [action, setAction] = useState<Action | null>(null)
+type BonusProps = { resource: ReturnType<typeof useWalletBonus> }
+
+export function BonusBalance({ resource }: BonusProps) {
+  const { t } = useI18n()
+  const { count } = useFormats()
+  const [confirming, setConfirming] = useState(false)
   const { value, error, retry: refresh } = resource
   const active = value?.credits.filter(item => item.status === 'active').length
   const canChange = value && value.remaining > 0 && canPrioritizeSubscriptions(value.preference)
-  const offers = value?.offers ?? []
-  const claimLabels = {
-    available: t('领取赠金券', 'Claim bonus'), repeat: t('再次领取', 'Claim again'),
-    pending: t('发放中', 'Pending'), limit: t('已达限领次数', 'Limit reached'), full: t('名额已满', 'No spots left'),
-  }
   return <>
     <WalletBalance bonus quota={value?.remaining} refresh={refresh} busy={!value && !error}
-      prioritize={canChange ? () => setAction('preference') : undefined}>
+      prioritize={canChange ? () => setConfirming(true) : undefined}>
       {error ? <div className="wb-error" role="status">
         <CircleAlert size={15} />{t('暂时无法获取赠金信息', 'Bonus information unavailable')} · {error}
         <button type="button" onClick={refresh}>{t('重试', 'Retry')}</button>
@@ -162,6 +158,22 @@ export function WalletBonus({ resource }: { resource: ReturnType<typeof useWalle
         <span>{active === undefined ? '—' : count.format(active) + t(' 张', '')}</span>
       </>}
     </WalletBalance>
+    {confirming && value && <Confirmation action="preference" preference={value.preference} refresh={refresh} close={() => setConfirming(false)} />}
+  </>
+}
+
+export function WalletBonus({ resource }: BonusProps) {
+  const { locale, t } = useI18n()
+  const { amount } = useCurrency()
+  const { dateTime, count } = useFormats()
+  const [action, setAction] = useState<BonusOffer | null>(null)
+  const { value, retry: refresh } = resource
+  const offers = value?.offers ?? []
+  const claimLabels = {
+    available: t('领取赠金券', 'Claim bonus'), repeat: t('再次领取', 'Claim again'),
+    pending: t('发放中', 'Pending'), limit: t('已达限领次数', 'Limit reached'), full: t('名额已满', 'No spots left'),
+  }
+  return <>
     {!!offers.length && <section className="wb-bonus" aria-labelledby="wb-title">
       <h2 id="wb-title"><TicketPercent size={17} />{t('赠金券', 'Bonus vouchers')}</h2>
       <div className="wb-offers">

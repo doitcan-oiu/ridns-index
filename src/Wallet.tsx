@@ -7,7 +7,7 @@ import { Feedback, Heading, message, useCurrency, useNotice, useResource } from 
 import { useI18n } from './i18n'
 import { WalletHistory } from './WalletHistory'
 import { WalletBalance } from './WalletBalance'
-import { WalletBonus, useWalletBonus } from './WalletBonus'
+import { BonusBalance, WalletBonus, useWalletBonus } from './WalletBonus'
 import { WalletTopUp } from './WalletTopUp'
 import './wallet.css'
 
@@ -96,9 +96,10 @@ export default function Wallet() {
     </Heading>
     <div className="cs-wallet">
       <Balance />
-      <WalletBonus resource={bonus} />
+      <BonusBalance resource={bonus} />
+      <Redeem enabled={info?.redemption !== false} />
     </div>
-    <Redeem enabled={info?.redemption !== false} />
+    <WalletBonus resource={bonus} />
     {info ? <WalletTopUp info={info} onComplete={() => refreshHistory(n => n + 1)} />
       : <section className="console-panel"><Feedback {...config} /></section>}
     <WalletHistory info={info} bonus={bonus} version={historyVersion} />

@@ -9,7 +9,7 @@ import { useI18n, type Translate } from './i18n'
 import { PaymentIcon } from './PaymentIcon'
 import { SubscriptionHistory } from './WalletHistory'
 import type { Subscription, SubscriptionPlan, TopUpInfo } from './types'
-import { duration, ordinarySubscriptions } from './wallet-bonus'
+import { duration, ordinarySubscriptions, timestamp } from './wallet-bonus'
 import './wallet-subscriptions.css'
 
 function PlanPrice({ plan }: { plan: SubscriptionPlan }) {
@@ -45,30 +45,40 @@ function PlanDetails({ plan }: { plan: SubscriptionPlan }) {
 }
 
 function CurrentSubscription({ sub, plan }: { sub: Subscription; plan?: SubscriptionPlan }) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const { amount } = useCurrency()
   const { dateTime } = useFormats()
   const used = sub.amount_used
   const total = sub.amount_total
-  const progress = total > 0 ? Math.max(0, Math.min(100, used / total * 100)) : 0
+  const remaining = Math.max(0, total - used)
+  const progress = total > 0 ? Math.max(0, Math.min(1, used / total)) : 0
+  const reset = sub.next_reset_time || 0
   return <article className="ws-current">
-    <div className="ws-name">
-      <h3>{plan?.title || t('套餐 #', 'Plan #') + sub.plan_id}</h3>
-      <span className="cs-status" data-state="1"><i />{t('生效中', 'Active')}</span>
+    <div>
+      <div className="ws-name">
+        <h3>{plan?.title || t('套餐 #', 'Plan #') + sub.plan_id}</h3>
+        <span className="cs-status" data-state="1"><i />{t('生效中', 'Active')}</span>
+      </div>
+      <dl className="ws-dates">
+        {reset > 0
+          ? <div><dt>{t('下次重置', 'Next reset')}</dt><dd>{timestamp(reset, dateTime)}</dd></div>
+          : sub.start_time > 0 && <div><dt>{t('生效时间', 'Starts')}</dt><dd>{timestamp(sub.start_time, dateTime)}</dd></div>}
+        {sub.end_time > 0 && <div><dt>{t('到期时间', 'Expires')}</dt><dd>{timestamp(sub.end_time, dateTime)}</dd></div>}
+      </dl>
     </div>
     <div className="ws-usage">
-      <div className="flex flex-wrap justify-between gap-x-2">
+      <div className="ws-quota">
         <span>{t('已用额度', 'Quota used')}</span>
         <span><b title={amount(used, true)}>{amount(used)}</b> / {total ? amount(total, true) : t('不限', 'Unlimited')}</span>
       </div>
-      {total > 0 && <div aria-hidden="true"><i style={{ width: progress + '%' }} /></div>}
+      {total > 0 && <>
+        <div className="ws-track" aria-hidden="true"><i style={{ width: progress * 100 + '%' }} /></div>
+        <div className="ws-left">
+          <span>{t('剩余额度', 'Remaining')} <b title={amount(remaining, true)}>{amount(remaining)}</b></span>
+          <span>{t('已用 ', 'Used ')}{progress.toLocaleString(locale, { style: 'percent', maximumFractionDigits: 1 })}</span>
+        </div>
+      </>}
     </div>
-    <dl className="ws-dates">
-      {sub.next_reset_time && sub.next_reset_time > 0
-        ? <div><dt>{t('下次重置', 'Next reset')}</dt><dd>{dateTime.format(sub.next_reset_time * 1000)}</dd></div>
-        : sub.start_time > 0 && <div><dt>{t('生效时间', 'Starts')}</dt><dd>{dateTime.format(sub.start_time * 1000)}</dd></div>}
-      {sub.end_time > 0 && <div><dt>{t('到期时间', 'Expires')}</dt><dd>{dateTime.format(sub.end_time * 1000)}</dd></div>}
-    </dl>
   </article>
 }
 
@@ -200,8 +210,10 @@ export default function Subscriptions() {
   // Do not advertise any plans until the classification is available.
   if (!bonuses.value) return <>
     <Heading />
-    <section className="console-panel ws-account">
-      <FetchStatus label={t('订阅分类', 'Subscription categories')} {...bonuses} />
+    <section className="ws-subscriptions">
+      <div className="console-panel ws-account">
+        <FetchStatus label={t('订阅分类', 'Subscription categories')} {...bonuses} />
+      </div>
     </section>
   </>
   const visible = ordinarySubscriptions(bonuses.value.plan_ids, catalog.value, subscriptions.value)
@@ -212,7 +224,7 @@ export default function Subscriptions() {
     <Heading />
     <section className="ws-subscriptions" aria-labelledby="ws-heading">
       <div className="console-panel ws-account">
-        <div className="flex items-center justify-between gap-3">
+        <div className="ws-account-heading">
           <h2 id="ws-heading"><Layers3 size={17} />{t('我的订阅', 'My subscriptions')}</h2>
           <button type="button" className="ui-icon" aria-label={refreshLabel} title={refreshLabel} onClick={refresh} disabled={loading}>
             <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
