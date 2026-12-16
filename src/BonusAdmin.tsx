@@ -20,9 +20,9 @@ function localTime(seconds = 0) {
 function stateOf(item: BonusCampaign, now: number, available: boolean, t: Translate) {
   if (!item.enabled) return { state: 0, label: t('已暂停', 'Paused') }
   if (item.ends_at && item.ends_at <= now) return { state: 0, label: t('已结束', 'Ended') }
-  if (item.claimed + item.pending >= item.stock) return { state: 0, label: t('已领完', 'Fully reserved') }
   if (!available) return { state: 0, label: t('暂不可领', 'Unavailable') }
   if (item.starts_at > now) return { state: 2, label: t('未开始', 'Scheduled') }
+  if (item.participants >= item.stock) return { state: 2, label: t('已满员', 'At capacity') }
   return { state: 1, label: t('进行中', 'Active') }
 }
 
@@ -31,28 +31,39 @@ function CampaignForm({ campaign, plans, close, done }: {
 }) {
   const { t, locale } = useI18n()
   const { amount } = useCurrency()
+  const { count } = useFormats()
   const { toast } = useApp()
   const [planId, setPlanId] = useState(campaign ? String(campaign.plan_id) : '')
+  const [stock, setStock] = useState(campaign ? String(campaign.stock) : '')
+  const [claimLimit, setClaimLimit] = useState(String(campaign?.max_claims_per_user ?? 1))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useNotice()
-  const plan = campaign?.plan ?? plans.find(option => String(option.id) === planId)
-  const reserved = campaign ? campaign.claimed + campaign.pending : 0
+  const plan = plans.find(option => String(option.id) === planId) ?? campaign?.plan
+  const planLimit = plan?.max_purchase_per_user ?? 0
+  const exceedsPlan = planLimit > 0 && Number(claimLimit) > planLimit
+  const reserved = campaign?.participants ?? 0
   const minStock = Math.max(1, reserved)
+  const maximum = [Number(stock), Number(claimLimit)].every(value => Number.isInteger(value) && value >= 1 && value <= 1000000)
+    ? Number(stock) * Number(claimLimit) : 0
   const title = campaign ? t('编辑活动', 'Edit campaign') : t('新增活动', 'New campaign')
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (busy || !plan) return
+    if (busy || !plan || exceedsPlan) return
     const fields = new FormData(event.currentTarget)
     const read = (key: string) => String(fields.get(key) ?? '').trim()
     const time = (key: string) => read(key) ? Date.parse(read(key)) / 1000 : 0
     const input: BonusInput = {
-      title: read('title'), description: read('description'), plan_id: plan.id, stock: Number(read('stock')),
+      title: read('title'), description: read('description'), plan_id: plan.id, stock: Number(stock),
+      max_claims_per_user: Number(claimLimit),
       starts_at: time('starts_at'), ends_at: time('ends_at'), enabled: fields.has('enabled'),
     }
     if (!input.title) return setError(['请输入活动名称。', 'Enter a campaign name.'])
     if (!Number.isInteger(input.stock) || input.stock < minStock || input.stock > 1000000) {
-      return setError(['请填写有效的发放数量。', 'Enter a valid number of grants.'])
+      return setError(['请填写有效的总领取人数。', 'Enter a valid participant limit.'])
+    }
+    if (!Number.isInteger(input.max_claims_per_user) || input.max_claims_per_user < 1 || input.max_claims_per_user > 1000000) {
+      return setError(['每人限领次数必须为 1 至 1,000,000 的整数。', 'Enter a whole number from 1 to 1,000,000 for the per-user limit.'])
     }
     if (![input.starts_at, input.ends_at].every(value => Number.isSafeInteger(value) && value >= 0) ||
       input.ends_at && input.ends_at <= input.starts_at) {
@@ -75,18 +86,30 @@ function CampaignForm({ campaign, plans, close, done }: {
     <SettingsDialog title={title} wide busy={busy} close={close}>
       <form onSubmit={submit}>
         <fieldset disabled={busy}>
-          <div className="ba-pair ba-basics">
+          <div className="ba-allocation">
             <label>{t('活动名称', 'Campaign name')}
               <input className="ui-input" name="title" required maxLength={60} defaultValue={campaign?.title}
                 placeholder={t('例如，新用户体验礼', 'e.g. Welcome credits')} />
             </label>
-            <label>{t('发放数量', 'Total grants')}
+            <label>{t('总领取人数', 'Participant limit')}
               <input className="ui-input" name="stock" type="number" min={minStock} max={1000000} required
-                defaultValue={campaign?.stock} placeholder={t('正整数', 'Whole number')} />
+                value={stock} onChange={event => setStock(event.target.value)} placeholder={t('正整数', 'Whole number')} />
+            </label>
+            <label>{t('每人限领次数', 'Claims per user')}
+              <input className="ui-input" name="max_claims_per_user" type="number" min={1}
+                max={planLimit > 0 ? Math.min(planLimit, 1000000) : 1000000} required
+                aria-invalid={exceedsPlan} aria-describedby={exceedsPlan ? 'ba-plan-limit' : undefined}
+                value={claimLimit} onChange={event => setClaimLimit(event.target.value)} />
             </label>
           </div>
-          {reserved > 0 && <small>{t('已发放和处理中的名额共 ' + reserved + ' 个，发放数量不得低于此数。',
-            reserved + ' grants are already issued or pending. The total cannot be lower.')}</small>}
+          {exceedsPlan && <p role="alert" id="ba-plan-limit" className="ba-error">{t(
+            '每人限领次数不能超过 New API 套餐 #' + planId + ' 的每人限购次数（' + planLimit + ' 次）。',
+            'Claims per user cannot exceed the New API purchase limit of ' + planLimit + ' for plan #' + planId + '.')}</p>}
+          <small className="ba-maximum" aria-live="polite">{maximum
+            ? t('按当前上限最多发放 ' + count.format(maximum) + ' 张赠金券。', 'Maximum grants at these limits · ' + count.format(maximum))
+            : t('最大发放张数 = 总领取人数 × 每人限领次数。', 'Maximum grants = participant limit × claims per user.')}</small>
+          {reserved > 0 && <small>{t('已有 ' + count.format(reserved) + ' 人占用名额（含处理中），总领取人数不能低于此数。降低每人限领次数不会收回已发赠金。',
+            count.format(reserved) + ' people have joined, including pending claims. The participant limit cannot be lower. Reducing the per-user limit keeps existing grants intact.')}</small>}
           <label>{t('活动说明（选填）', 'Description (optional)')}
             <textarea name="description" className="ui-input" rows={2} maxLength={240} defaultValue={campaign?.description} />
           </label>
@@ -114,8 +137,8 @@ function CampaignForm({ campaign, plans, close, done }: {
             <small>{campaign ? t('创建后不能更换套餐。', 'The linked plan cannot be changed.')
               : t('每个活动独占一个套餐。请使用已下架、额度有限、额度不重置且不改变用户分组的套餐。',
                 'Each campaign needs its own unlisted plan with a fixed quota, no resets and no group changes.')}</small>
-            {plan && plan.max_purchase_per_user !== 1 && <small className="ba-warning">{t('建议在 New API 中设置每人限购 1 次。',
-              'Set the per-user purchase limit to 1 in New API to help prevent duplicate grants.')}</small>}
+            {plan && planLimit === 0 && <small className="ba-warning">{t('建议在 New API 中设置与活动一致的每人限购次数。',
+              'Consider matching the New API purchase limit to the campaign’s per-user claim limit.')}</small>}
             {plan?.allow_wallet_overflow === false && <small className="ba-warning">{t(
               '此套餐禁止钱包回退。券有效期间，即便用户还有钱包余额，订阅额度不足也可能导致请求失败。',
               'This plan blocks wallet fallback. While the bonus is active, requests may fail even if the user has wallet funds.')}</small>}
@@ -128,13 +151,13 @@ function CampaignForm({ campaign, plans, close, done }: {
               <input type="datetime-local" name="ends_at" className="ui-input" step={1} defaultValue={localTime(campaign?.ends_at)} />
             </label>
           </div>
-          <small>{t('按本地时间填写，留空表示不限。每个账户限领一次。', 'Use local time. Leave blank for no limit. One claim per account.')}</small>
+          <small>{t('按本地时间填写，留空表示不限。', 'Use local time. Leave blank for no limit.')}</small>
         </fieldset>
         {error && <p role="alert" className="ba-error">{error}</p>}
         <footer>
           <label><input type="checkbox" name="enabled" defaultChecked={campaign?.enabled} disabled={busy} />{t('上线活动', 'Enable campaign')}</label>
           <button type="button" className="ui-button" disabled={busy} onClick={close}>{t('取消', 'Cancel')}</button>
-          <button type="submit" className="ui-primary" disabled={busy || !plan}>
+          <button type="submit" className="ui-primary" disabled={busy || !plan || exceedsPlan}>
             {busy && <LoaderCircle size={14} className="animate-spin" />}{campaign ? t('保存修改', 'Save changes') : t('创建活动', 'Create campaign')}
           </button>
         </footer>
@@ -172,9 +195,9 @@ export default function BonusAdmin() {
     if (busy !== undefined) return
     setError('')
     setBusy(item.id)
-    const { id, title, description, plan_id, stock, starts_at, ends_at, enabled } = item
+    const { id, title, description, plan_id, stock, max_claims_per_user, starts_at, ends_at, enabled } = item
     try {
-      await api.updateBonus(id, { title, description, plan_id, stock, starts_at, ends_at, enabled: !enabled })
+      await api.updateBonus(id, { title, description, plan_id, stock, max_claims_per_user, starts_at, ends_at, enabled: !enabled })
       toast(enabled ? t('活动已暂停', 'Campaign paused') : t('活动已上线', 'Campaign enabled'))
       reload()
     } catch (err) { setError(message(err)) }
@@ -196,13 +219,17 @@ export default function BonusAdmin() {
       {error && <p className="ba-error" role="alert">{error}</p>}
       <section className="console-panel ba-list">
         <header><h2><Gift size={16} />{t('赠金活动', 'Bonus campaigns')}<span>{count.format(campaigns.length)}</span></h2>
-          <p>{t('每人每个活动限领一次，每个活动独占一个套餐。', 'One claim per account per campaign. Each campaign uses a dedicated plan.')}</p>
+          <p>{t('每个账户只占一个名额。满员后，已参与的账户仍可在限额内领取。',
+            'Each account takes one spot. When full, existing participants can still claim up to their limit.')}</p>
         </header>
         {!campaigns.length && <div className="cs-empty">{t('暂无赠金活动', 'No bonus campaigns yet')}</div>}
         {campaigns.map(item => {
-          const plan = item.plan
-          const valid = plans.some(value => value.id === item.plan_id && value.total_amount > 0)
-          const status = stateOf(item, now, !!configured && valid, t)
+          const livePlan = plans.find(value => value.id === item.plan_id && value.total_amount > 0)
+          const plan = livePlan ?? item.plan
+          const planLimit = plan.max_purchase_per_user ?? 0
+          const exceedsPlan = planLimit > 0 && item.max_claims_per_user > planLimit
+          const canEnable = !!livePlan && !exceedsPlan
+          const status = stateOf(item, now, !!configured && canEnable, t)
           const locked = !configured || busy !== undefined
           return <article key={item.id}>
             <div className="ba-title">
@@ -213,24 +240,28 @@ export default function BonusAdmin() {
             <div className="ba-details">
               <strong>{amount(plan.total_amount, true)} · {validity(plan, locale)}</strong>
               <p>#{item.plan_id} {plan.title}</p>
-              {configured && !valid && <p className="ba-warning">{t('套餐不可用，请检查 New API 设置。', 'Plan unavailable. Check New API settings.')}</p>}
+              <p>{t('每人限领 ' + count.format(item.max_claims_per_user) + ' 次',
+                'Claims per user · ' + count.format(item.max_claims_per_user))}</p>
+              {configured && !livePlan && <p className="ba-warning">{t('套餐不可用，请检查 New API 设置。', 'Plan unavailable. Check New API settings.')}</p>}
+              {livePlan && exceedsPlan && <p className="ba-warning">{t('已超过 New API 每人限购 ' + planLimit + ' 次的上限。',
+                'Exceeds the New API purchase limit of ' + planLimit + ' per user.')}</p>}
             </div>
             <div className="ba-progress">
-              <div><span>{t('已发放', 'Issued')}</span><b>{count.format(item.claimed)} / {count.format(item.stock)}</b></div>
+              <div><span>{t('已占人数', 'Participants')}</span><b>{count.format(item.participants)} / {count.format(item.stock)}</b></div>
               <div className="ba-track" aria-hidden>
-                <i style={{ width: item.claimed / item.stock * 100 + '%' }} />
-                <i style={{ width: item.pending / item.stock * 100 + '%' }} />
+                <i style={{ width: item.participants / item.stock * 100 + '%' }} />
               </div>
-              <p>{t('处理中', 'Pending')} <b>{count.format(item.pending)}</b></p>
+              <p><span>{t('已发放', 'Issued')} <b>{count.format(item.claimed)}</b>{t(' 张', '')}</span>
+                <span>{t('处理中', 'Pending')} <b>{count.format(item.pending)}</b>{t(' 张', '')}</span></p>
             </div>
             <div className="ba-time">
               <p>{t('开始', 'Start')} <span>{item.starts_at ? dateTime.format(item.starts_at * 1000) : t('不限', 'Any time')}</span></p>
               <p>{t('结束', 'End')} <span>{item.ends_at ? dateTime.format(item.ends_at * 1000) : t('不限', 'Any time')}</span></p>
             </div>
             <div className="ba-actions">
-              <button className="ui-button" disabled={locked || !valid} onClick={() => setEditing(item)}>
+              <button className="ui-button" disabled={locked || !livePlan} onClick={() => setEditing(item)}>
                 <Pencil size={14} />{t('编辑', 'Edit')}</button>
-              <button className="ui-button" disabled={locked || (!item.enabled && !valid)} onClick={() => toggle(item)}>
+              <button className="ui-button" disabled={locked || (!item.enabled && !canEnable)} onClick={() => toggle(item)}>
                 {busy === item.id ? <LoaderCircle size={14} className="animate-spin" /> : item.enabled ? <Pause size={14} /> : <Play size={14} />}
                 {item.enabled ? t('暂停', 'Pause') : t('上线', 'Enable')}
               </button>
@@ -238,7 +269,7 @@ export default function BonusAdmin() {
           </article>
         })}
       </section>
-      {editing && <CampaignForm campaign={editing === 'new' ? undefined : editing} plans={available}
+      {editing && <CampaignForm campaign={editing === 'new' ? undefined : editing} plans={editing === 'new' ? available : plans}
         close={() => setEditing(undefined)} done={reload} />}
     </>}
   </>

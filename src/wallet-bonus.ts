@@ -1,4 +1,4 @@
-import type { BonusCatalog, BonusPlan } from './bonus'
+import type { BonusCatalog, BonusOffer, BonusPlan } from './bonus'
 import type { Subscription, SubscriptionPlan, SubscriptionSelf } from './types'
 
 export function timestamp(seconds: number, format: Intl.DateTimeFormat) {
@@ -46,6 +46,14 @@ export function canPrioritizeSubscriptions(preference: string) {
   return preference === 'wallet_first' || preference === 'wallet_only'
 }
 
+function claimState(offer: BonusOffer) {
+  if (offer.claim === 'pending') return 'pending'
+  if (offer.claimed >= offer.max_claims_per_user) return 'limit'
+  // A repeat claim uses the participant's existing spot.
+  if (offer.claimed > 0) return 'repeat'
+  return offer.remaining > 0 ? 'available' : 'full'
+}
+
 export function bonusWallet(catalog: BonusCatalog, subscriptions: SubscriptionSelf, now: number) {
   const { campaigns, plan_ids, configured } = catalog
   const planIds = new Set(plan_ids)
@@ -60,9 +68,12 @@ export function bonusWallet(catalog: BonusCatalog, subscriptions: SubscriptionSe
     return { sub, title: byPlan.get(sub.plan_id)?.title, status, left } as const
   })
   const held = new Set(credits.map(item => item.sub.plan_id))
-  const offers = campaigns.filter(offer => configured && !held.has(offer.plan_id) && !offer.claim && offer.enabled &&
+  // Lifetime claims come from the campaign, including spent or expired grants.
+  const offers = campaigns.filter(offer => configured && offer.enabled &&
     offer.starts_at <= now && (!offer.ends_at || offer.ends_at > now))
-  const pending = campaigns.filter(offer => offer.claim && !held.has(offer.plan_id))
+    .map(offer => ({ ...offer, state: claimState(offer) } as const))
+  const pending = campaigns.filter(offer => offer.claim === 'pending' ||
+    (offer.claim === 'claimed' && !held.has(offer.plan_id)))
   const remaining = credits.reduce((sum, item) => sum + item.left, 0)
   const times = [...offers.map(offer => offer.ends_at), ...credits.flatMap(({ sub }) => [sub.start_time, sub.end_time])]
   const nextChange = times.reduce((next, time) => time > now && time < next ? time : next, Infinity)

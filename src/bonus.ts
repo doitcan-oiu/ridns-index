@@ -15,14 +15,16 @@ export type BonusInput = {
   title: string
   description: string
   plan_id: number
+  /** Distinct recipients, including users awaiting their first grant. */
   stock: number
+  max_claims_per_user: number
   starts_at: number
   ends_at: number
   enabled: boolean
 }
-export type BonusCampaign = BonusInput & { id: number; claimed: number; pending: number; plan: BonusPlan }
+export type BonusCampaign = BonusInput & { id: number; participants: number; claimed: number; pending: number; plan: BonusPlan }
 export type BonusOffer = BonusInput & {
-  id: number; remaining: number; claim: 'claimed' | 'pending' | null; plan: BonusPlan
+  id: number; remaining: number; claimed: number; claim: 'claimed' | 'pending' | null; plan: BonusPlan
 }
 export type BonusCatalog = { campaigns: BonusOffer[]; plan_ids: number[]; configured: boolean }
 export type BonusAdminCatalog = { campaigns: BonusCampaign[]; plans: BonusPlan[]; configured: boolean }
@@ -32,7 +34,7 @@ export type BonusGateway = {
   bonusAdmin(): Promise<BonusAdminCatalog>
   createBonus(input: BonusInput): Promise<void>
   updateBonus(id: number, input: BonusInput): Promise<void>
-  claimBonus(id: number): Promise<{ status: 'claimed' | 'pending' }>
+  claimBonus(id: number, expectedClaimed: number): Promise<{ status: 'claimed' | 'pending' }>
   setBillingPreference(preference: 'subscription_first'): Promise<void>
 }
 
@@ -61,8 +63,12 @@ export function createBonusGateway(request: Request): BonusGateway {
     async updateBonus(id, input) {
       await request('/bonus/admin/' + campaignId(id), 'PUT', input)
     },
-    async claimBonus(id) {
-      return (await request<{ status: 'claimed' | 'pending' }>('/bonus/claim/' + campaignId(id), 'POST', {})).data
+    async claimBonus(id, expectedClaimed) {
+      const path = '/bonus/claim/' + campaignId(id)
+      if (!Number.isSafeInteger(expectedClaimed) || expectedClaimed < 0) {
+        throw new Error(t('请刷新后重新确认已领次数。', 'Refresh to check your claim count.'))
+      }
+      return (await request<{ status: 'claimed' | 'pending' }>(path, 'POST', { expected_claimed: expectedClaimed })).data
     },
     async setBillingPreference(preference) {
       await request('/subscription/self/preference', 'PUT', { billing_preference: preference })

@@ -19,10 +19,10 @@
 .ba-list strong { display: block; font-size: 13px; font-weight: 550; margin-bottom: 4px; }
 .ba-progress b, .ba-time span { color: var(--color-fg); font-weight: 450; }
 .ba-progress > div:first-child, .ba-time p { display: flex; justify-content: space-between; gap: 10px; }
+.ba-progress > div:first-child, .ba-progress p { display: flex; flex-wrap: wrap; gap: 1px 10px; }
 .ba-progress b { font-variant-numeric: tabular-nums; }
 .ba-progress .ba-track { gap: 0; height: 4px; background: #2b303a; margin: 6px 0; }
 .ba-track i { background: var(--cs-positive); height: 100%; }
-.ba-track i + i { background: var(--cs-amber); }
 .ba-time p + p { margin-top: 5px; }
 .ba-actions { justify-content: flex-end; }
 .cs-shell .ba-actions button { padding: 6px 11px; font-size: 12px; min-height: 32px; }
@@ -33,10 +33,14 @@
 .ba-editor fieldset, .ba-plan { display: grid; gap: 14px; min-width: 0; grid-template-columns: minmax(0,1fr); }
 .ba-editor label, .ba-selector { display: grid; gap: 7px; min-width: 0; font-size: 13px; }
 .ba-pair { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+.ba-allocation { display: grid; grid-template-columns: minmax(0,1fr) repeat(2,minmax(114px,23%)); gap: 12px; }
+.ba-allocation input[aria-invalid=true] { border-color: #f77777; }
+.ba-editor .ba-allocation + .ba-error { margin-top: -6px; }
 .ba-pair.ba-basics { grid-template-columns: minmax(0,1fr) minmax(140px,30%); }
 .ba-editor .ui-input { background: var(--cs-base); width: 100%; min-height: 38px; }
 .ba-editor textarea { resize: vertical; max-height: 144px; }
 .ba-editor fieldset > small { margin-top: -8px; }
+.ba-editor small.ba-maximum { color: var(--color-fg); }
 .ba-plan { border: 1px solid var(--color-line); padding: 14px; background: var(--cs-chrome); gap: 10px; }
 .ba-plan h3 { font-weight: 550; overflow-wrap: anywhere; }
 .ba-plan dl { display: grid; gap: 12px; grid-template-columns: repeat(4,minmax(0,1fr)); }
@@ -62,12 +66,13 @@
   .ba-time { grid-column: 1 / -1; }
   .ba-actions { grid-column: 1 / -1; grid-row: auto; }
   .ba-actions button { flex: 1; }
-  .ba-progress > div:first-child { flex-wrap: wrap; gap: 1px 5px; }
 }
 @media (max-width: 600px) {
   .ba-editor { --settings-pad: 14px; }
   .ba-editor .ui-input { font-size: 16px; }
   .ba-editor .ba-pair { grid-template-columns: minmax(0,1fr); }
+  .ba-allocation { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .ba-allocation label:first-child { grid-column: 1 / -1; }
   .ba-plan { padding: 12px; }
   .ba-plan dl { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .ba-editor footer label { width: 100%; margin-bottom: 5px; }

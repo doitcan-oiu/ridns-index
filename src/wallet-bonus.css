@@ -43,6 +43,8 @@
 .wb-value span { display: block; }
 .wb-description p { white-space: pre-line; color: #c9ccd4; }
 .wb-description > div { gap: 2px 16px; }
+.wb-progress { color: var(--color-fg); font-variant-numeric: tabular-nums; }
+.wb-confirm .wb-progress { font-size: 13px; margin-top: 6px; }
 .wb-confirm { overflow-wrap: anywhere; }
 .wb-confirm > p { font-size: 13px; line-height: 1.6; margin-top: 12px; }
 .wb-confirm > p:not([role=alert]) { color: var(--color-muted); }

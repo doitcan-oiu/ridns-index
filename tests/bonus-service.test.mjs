@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
+import { DatabaseSync } from 'node:sqlite'
 import { createService } from '../server/bonus.mjs'
 
 const portal = 'https://portal.example'
@@ -86,7 +87,25 @@ function fixture(t) {
   }
   state.admin = async () => (await state.call(2, 'GET', 'admin')).data
   state.self = async uid => (await state.call(uid, 'GET', 'self')).data
-  state.claim = uid => state.call(uid, 'POST', 'claim/1', {})
+  state.claim = (uid, expected_claimed = 0) => state.call(uid, 'POST', 'claim/1', { expected_claimed })
+  state.loadLegacy = () => {
+    service.close()
+    const db = new DatabaseSync(env.BONUS_DB_PATH)
+    db.exec(`
+      DROP TABLE bonus_claims;
+      ALTER TABLE bonus_campaigns DROP COLUMN max_claims_per_user;
+      CREATE TABLE bonus_claims (
+        campaign_id INTEGER NOT NULL REFERENCES bonus_campaigns(id), user_id INTEGER NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('pending','claimed')),
+        created_at INTEGER NOT NULL, confirmed_at INTEGER,
+        PRIMARY KEY (campaign_id, user_id)
+      ) STRICT;
+      CREATE INDEX bonus_claims_pending ON bonus_claims(user_id) WHERE status='pending';
+      INSERT INTO bonus_claims VALUES (1,3,'claimed',1500,1501), (1,4,'pending',1550,NULL);
+    `)
+    db.close()
+    service = createService(env, upstream)
+  }
   return state
 }
 
@@ -195,11 +214,11 @@ test('a rejected grant releases stock. Prior subscriptions and cancelled grants 
   f.onBind = decline
   assert.equal((await f.claim(3)).http, 502)
   assert.equal((await f.self(3)).campaigns[0].remaining, 2)
-  f.users.set(3, [{ subscription: { user_id: 3, plan_id: 6, status: 'cancelled' } }])
+  f.users.set(3, [{ subscription: { id: 21, user_id: 3, plan_id: 6, status: 'cancelled' } }])
   assert.equal((await f.claim(3)).data.status, 'claimed')
-  f.users.set(4, [{ subscription: { user_id: 3, plan_id: 6 } }])
+  f.users.set(4, [{ subscription: { id: 21, user_id: 3, plan_id: 6 } }])
   assert.equal((await f.claim(4)).http, 502)
-  f.users.set(4, [{ subscription: { user_id: 4, plan_id: 7 } }])
+  f.users.set(4, [{ subscription: { id: 21, user_id: 4, plan_id: 7 } }])
   f.onBind = () => ok(null)
   assert.equal((await f.claim(4)).data.status, 'claimed')
   assert.equal((await f.call(1, 'PUT', 'admin/1', { ...input, stock: 1 })).http, 409)
@@ -217,9 +236,131 @@ test('timeouts and 5xx keep a reservation until user history confirms delivery, 
   f.restart()
   assert.equal((await f.claim(3)).data.status, 'pending')
   assert.equal((await f.call(1, 'PUT', 'admin/1', { ...input, enabled: false })).http, 200)
-  f.users.set(3, [{ subscription: { user_id: 3, plan_id: 6 } }])
+  f.users.set(3, [{ subscription: { id: 21, user_id: 3, plan_id: 6 } }])
   assert.equal((await f.self(3)).campaigns[0].claim, 'claimed')
   assert.equal((await f.self(4)).campaigns[0].claim, 'pending')
   assert.equal((await f.admin()).campaigns[0].claimed, 1)
   assert.equal(f.binds.length, 2)
+})
+
+function subscription(uid, id) {
+  return { subscription: { id, user_id: uid, plan_id: 6 } }
+}
+
+test('each participant keeps their spot when full. The personal cap and replay protection survive restarts', async t => {
+  const f = fixture(t)
+  f.plans[0].max_purchase_per_user = 3
+  await f.create({ stock: 2, max_claims_per_user: 3 })
+  f.onBind = ({ user_id }) => {
+    f.users.set(user_id, [...(f.users.get(user_id) ?? []), subscription(user_id, 100 + f.binds.length)])
+    return ok(null)
+  }
+  assert.equal((await f.claim(3, 1)).http, 409)
+  assert.equal((await f.claim(3)).data.status, 'claimed')
+  assert.equal((await f.claim(4)).data.status, 'claimed')
+  assert.equal((await f.self(3)).campaigns[0].remaining, 0)
+  assert.equal((await f.claim(5)).http, 409)
+  assert.equal((await f.claim(5, 1)).http, 409)
+  const results = await Promise.all(Array.from({ length: 6 }, () => f.claim(3, 1)))
+  assert.ok(results.every(result => result.http === 200))
+  assert.equal(f.binds.length, 3)
+  f.restart()
+  assert.equal((await f.call(3, 'POST', 'claim/1', {})).data.status, 'claimed')
+  assert.equal((await f.claim(3, 1)).data.status, 'claimed')
+  assert.equal((await f.claim(3, 2)).data.status, 'claimed')
+  assert.equal((await f.claim(3, 3)).http, 409)
+  assert.equal((await f.claim(4, 1)).data.status, 'claimed')
+  assert.equal((await f.claim(4, 2)).data.status, 'claimed')
+  assert.equal((await f.claim(4, 3)).http, 409)
+  assert.equal(f.binds.length, 6)
+  const admin = (await f.admin()).campaigns[0]
+  assert.equal(admin.participants, 2)
+  assert.equal(admin.claimed, 6)
+  assert.equal(admin.pending, 0)
+  assert.equal((await f.self(3)).campaigns[0].claimed, 3)
+  assert.equal((await f.self(5)).campaigns[0].claimed, 0)
+  assert.equal((await f.call(1, 'PUT', 'admin/1', { ...input, stock: 2, max_claims_per_user: 1 })).http, 200)
+  assert.equal((await f.self(4)).campaigns[0].claimed, 3)
+  assert.equal((await f.call(1, 'PUT', 'admin/1', { ...input, stock: 1 })).http, 409)
+})
+
+test('a subsequent timeout cannot be confirmed by a previous grant and blocks the next until a new record appears', async t => {
+  const f = fixture(t)
+  f.plans[0].max_purchase_per_user = 0
+  await f.create({ stock: 1, max_claims_per_user: 3 })
+  await f.claim(3)
+  f.users.set(3, [subscription(3, 22)])
+  f.onBind = () => { throw new Error('connection lost') }
+  assert.equal((await f.claim(3, 1)).data.status, 'pending')
+  f.restart()
+  assert.equal((await f.claim(3, 0)).data.status, 'claimed')
+  assert.equal((await f.claim(3, 1)).data.status, 'pending')
+  assert.equal((await f.claim(3, 2)).http, 409)
+  assert.equal((await f.claim(4)).http, 409)
+  const row = (await f.admin()).campaigns[0]
+  assert.equal(row.participants, 1)
+  assert.equal(row.claimed, 1)
+  assert.equal(row.pending, 1)
+  f.users.set(3, [subscription(3, 22), subscription(3, 22)])
+  assert.equal((await f.self(3)).campaigns[0].claimed, 1)
+  f.users.set(3, [subscription(3, 25), subscription(3, 22)])
+  assert.equal((await f.self(3)).campaigns[0].claimed, 2)
+  assert.equal((await f.claim(3, 1)).data.status, 'claimed')
+  assert.equal(f.binds.length, 2)
+  f.onBind = decline
+  assert.equal((await f.claim(3, 2)).http, 502)
+  assert.equal((await f.self(3)).campaigns[0].claimed, 2)
+  assert.equal((await f.admin()).campaigns[0].participants, 1)
+  f.onBind = () => ok(null)
+  assert.equal((await f.claim(3, 2)).data.status, 'claimed')
+})
+
+test('per-user limit defaults to one and can change independently of participant count and the upstream purchase limit', async t => {
+  const f = fixture(t)
+  for (const bad of [0, -1, 1.01, '2', 1000001, null, false]) {
+    assert.equal((await f.call(1, 'POST', 'admin', { ...input, max_claims_per_user: bad })).http, 400)
+  }
+  for (const bad of [-1, 1.01, '2', 1000001, null, false]) {
+    assert.equal((await f.claim(3, bad)).http, 400)
+  }
+  assert.equal((await f.call(1, 'POST', 'admin', { ...input, max_claims_per_user: 2 })).http, 409)
+  await f.create()
+  assert.equal((await f.admin()).campaigns[0].max_claims_per_user, 1)
+  await f.claim(3)
+  assert.equal((await f.claim(3, 1)).http, 409)
+  f.plans[0].max_purchase_per_user = 3
+  assert.equal((await f.admin()).campaigns[0].plan.max_purchase_per_user, 3)
+  assert.equal((await f.call(1, 'PUT', 'admin/1', { ...input, max_claims_per_user: 2, stock: 1 })).http, 200)
+  assert.equal((await f.call(1, 'PUT', 'admin/1', { ...input, stock: 1 })).http, 200)
+  assert.equal((await f.self(3)).campaigns[0].max_claims_per_user, 2)
+  f.plans[0].max_purchase_per_user = 1
+  assert.equal((await f.claim(3, 1)).http, 409)
+  f.plans[0].max_purchase_per_user = 0
+  assert.equal((await f.claim(3, 1)).data.status, 'claimed')
+  assert.equal(f.binds.length, 2)
+})
+
+test('legacy SQLite migration preserves the audience, the original pending grant and the first receipt', async t => {
+  const f = fixture(t)
+  await f.create()
+  f.loadLegacy()
+  f.restart()
+  const row = (await f.admin()).campaigns[0]
+  assert.equal(row.stock, 2)
+  assert.equal(row.participants, 2)
+  assert.equal(row.max_claims_per_user, 1)
+  assert.equal(row.claimed, 1)
+  assert.equal(row.pending, 1)
+  assert.equal((await f.claim(3, 1)).http, 409)
+  assert.equal((await f.claim(4)).data.status, 'pending')
+  assert.equal((await f.claim(5)).http, 409)
+  f.users.set(4, [subscription(4, 555)])
+  assert.equal((await f.self(4)).campaigns[0].claimed, 1)
+  assert.equal((await f.admin()).campaigns[0].claimed, 2)
+  assert.equal(f.binds.length, 0)
+  f.plans[0].max_purchase_per_user = 0
+  assert.equal((await f.call(1, 'PUT', 'admin/1', { ...input, max_claims_per_user: 2 })).http, 200)
+  assert.equal((await f.claim(4, 1)).data.status, 'claimed')
+  assert.equal((await f.admin()).campaigns[0].participants, 2)
+  assert.equal(f.binds.length, 1)
 })

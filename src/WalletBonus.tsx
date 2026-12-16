@@ -19,6 +19,7 @@ function Confirmation({ action, preference, close, refresh }: {
   const { t, locale } = useI18n()
   const { toast } = useApp()
   const { amount } = useCurrency()
+  const { count } = useFormats()
   const ref = useRef<HTMLDialogElement>(null)
   const [busy, setBusy] = useState(false)
   const [prioritize, setPrioritize] = useState(false)
@@ -37,7 +38,8 @@ function Confirmation({ action, preference, close, refresh }: {
     let claimed = false
     try {
       if (!switchOrder) {
-        const result = await api.claimBonus(action.id)
+        // Retries must use the count the user saw when opening this dialog.
+        const result = await api.claimBonus(action.id, action.claimed)
         claimed = result.status === 'claimed'
         if (!claimed) toast(t('赠金发放中，请稍后刷新查看。扣费顺序保持不变。',
           'Your credit is pending. Refresh later. Billing preference unchanged.'))
@@ -82,6 +84,10 @@ function Confirmation({ action, preference, close, refresh }: {
           <div className="ws-price"><strong>{amount(action.plan.total_amount, true)}</strong>
             <span>{t('领取后有效期 ', 'Valid for ') + validity(action.plan, locale)}</span>
           </div>
+          <p className="wb-progress">{t(
+            '本次为第 ' + count.format(action.claimed + 1) + ' 次领取，每人限领 ' + count.format(action.max_claims_per_user) + ' 次',
+            'Claim ' + count.format(action.claimed + 1) + ' of ' + count.format(action.max_claims_per_user) + ' per person',
+          )}</p>
         </div>
         {canPrioritizeSubscriptions(preference) ? <>
           <label className="wb-prioritize">
@@ -135,6 +141,10 @@ function BonusPanel({ catalog, subscriptions, refresh }: {
     active: t('可使用', 'Available'), scheduled: t('未生效', 'Scheduled'), expired: t('已过期', 'Expired'),
     cancelled: t('已取消', 'Cancelled'), exhausted: t('已用完', 'Used up'), inactive: t('已失效', 'Inactive'),
   }
+  const claimLabels = {
+    available: t('领取赠金券', 'Claim bonus'), repeat: t('再次领取', 'Claim again'),
+    pending: t('发放中', 'Pending'), limit: t('已达限领次数', 'Limit reached'), full: t('名额已满', 'No spots left'),
+  }
   const preference = subscriptions.billing_preference
   const order = preference === 'wallet_only' ? t('仅余额', 'Wallet only')
     : preference === 'wallet_first' ? t('余额优先', 'Wallet first')
@@ -173,24 +183,35 @@ function BonusPanel({ catalog, subscriptions, refresh }: {
               'Bonus credits and regular subscriptions are tried in order of expiry. Charges are not split across balances.')}</p>
         </div>
       </header>
-      {offers.map(offer => <article key={offer.id} className="wb-offer">
-        <div className="wb-value">
-          <strong>{amount(offer.plan.total_amount, true)}</strong>
-          <span>{t('有效期 ', 'Valid for ') + validity(offer.plan, locale)}</span>
-        </div>
-        <div className="wb-description">
-          <h3>{offer.title}</h3>
-          {offer.description && <p>{offer.description}</p>}
-          <div>
-            {offer.ends_at > 0 && <span>{t('领取截止 ', 'Claim by ') + timestamp(offer.ends_at, dateTime)}</span>}
-            <span>{t('剩余 ' + count.format(offer.remaining) + ' 张', count.format(offer.remaining) + ' left')}</span>
+      {offers.map(offer => {
+        const canClaim = offer.state === 'available' || offer.state === 'repeat'
+        const label = claimLabels[offer.state]
+        return <article key={offer.id} className="wb-offer">
+          <div className="wb-value">
+            <strong>{amount(offer.plan.total_amount, true)}</strong>
+            <span>{t('有效期 ', 'Valid for ') + validity(offer.plan, locale)}</span>
           </div>
-        </div>
-        <button type="button" className={offer.remaining > 0 ? 'ui-primary' : 'ui-button'} disabled={offer.remaining < 1}
-          onClick={() => setAction(offer)} aria-label={(offer.remaining > 0 ? t('领取赠金券', 'Claim bonus') : t('已领完', 'Sold out')) + ' · ' + offer.title}>
-          {offer.remaining > 0 ? t('领取赠金券', 'Claim bonus') : t('已领完', 'Sold out')}
-        </button>
-      </article>)}
+          <div className="wb-description">
+            <h3>{offer.title}</h3>
+            {offer.description && <p>{offer.description}</p>}
+            <div>
+              <span className="wb-progress">{t(
+                '你已领取 ' + count.format(offer.claimed) + ' / ' + count.format(offer.max_claims_per_user) + ' 次',
+                'You claimed ' + count.format(offer.claimed) + ' of ' + count.format(offer.max_claims_per_user),
+              )}</span>
+              <span>{t('剩余名额 ' + count.format(offer.remaining) + ' / ' + count.format(offer.stock) + ' 人',
+                count.format(offer.remaining) + ' of ' + count.format(offer.stock) + ' spots left')}</span>
+              {offer.state === 'repeat' && offer.remaining === 0 &&
+                <span>{t('你已参与，仍可继续领取', 'You already have a spot and can claim again.')}</span>}
+              {offer.ends_at > 0 && <span>{t('领取截止 ', 'Claim by ') + timestamp(offer.ends_at, dateTime)}</span>}
+            </div>
+          </div>
+          <button type="button" className={canClaim ? 'ui-primary' : 'ui-button'} disabled={!canClaim}
+            onClick={() => setAction(offer)} aria-label={label + ' · ' + offer.title}>
+            {label}
+          </button>
+        </article>
+      })}
       {action && <Confirmation action={action} preference={preference} refresh={refresh} close={() => setAction(null)} />}
     </section>
     {!!rows.length && <HistoryTable title={t('赠金领取记录', 'Bonus history')} refreshLabel={t('刷新赠金记录', 'Refresh bonus history')}

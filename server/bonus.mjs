@@ -7,6 +7,12 @@ const forbidden = () => new Problem(403, '没有操作权限。', 'Access denied
 const missing = () => new Problem(404, '接口不存在。', 'Not found.')
 const invalid = () => new Problem(400, '无效的请求。', 'Invalid request.')
 
+function checkPlanLimit(plan, limit) {
+  if (plan.max_purchase_per_user > 0 && limit > plan.max_purchase_per_user) {
+    throw new Problem(409, '每人限领次数超过 New API 套餐的每人限购次数。', 'The claim limit exceeds the New API plan limit per user.')
+  }
+}
+
 async function readBody(req) {
   if (!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type'])) throw invalid()
   const chunks = []
@@ -35,28 +41,32 @@ export function createService(env, request = fetch) {
     if (!pending.length) return
     const history = await api.history(uid).catch(() => null)
     for (const row of pending) {
-      if (history?.has(row.plan_id)) store.confirm(row.campaign_id, uid)
+      const seen = history?.get(row.plan_id)
+      if (seen && seen.latestId > row.prior_subscription_id && seen.count >= row.claim_no) {
+        store.confirm(row.campaign_id, uid, row.claim_no)
+      }
     }
   }
 
-  async function claim(id, uid) {
-    const current = store.check(id, uid)
+  async function claim(id, uid, number) {
+    const current = store.check(id, uid, number)
     if (current.claim) {
       if (current.claim === 'pending') await reconcile(uid)
-      return { status: store.check(id, uid).claim ?? 'pending' }
+      return { status: store.check(id, uid, number).claim ?? 'pending' }
     }
     const { plan_id, plan } = current.item
-    const [history] = await Promise.all([api.history(uid), api.verifyPlan(plan_id, plan)])
-    const status = store.reserve(id, uid, history.has(plan_id))
+    const [history, live] = await Promise.all([api.history(uid), api.verifyPlan(plan_id, plan)])
+    checkPlanLimit(live, current.item.max_claims_per_user)
+    const status = store.reserve(id, uid, number, history.get(plan_id))
     if (status !== 'reserved') return { status }
     const result = await api.bind(uid, plan_id).catch(() => 'unknown')
-    if (result === 'claimed') store.confirm(id, uid)
+    if (result === 'claimed') store.confirm(id, uid, number)
     else if (result === 'rejected') {
-      store.release(id, uid)
+      store.release(id, uid, number)
       throw new Problem(502, 'New API 拒绝发放，请联系管理员检查套餐、权限和支付合规设置。',
         'New API declined the grant. Ask the administrator to check the plan, permissions and payment compliance.')
     } else await reconcile(uid)
-    return { status: store.check(id, uid).claim }
+    return { status: store.check(id, uid, number).claim }
   }
 
   async function route(req) {
@@ -84,17 +94,24 @@ export function createService(env, request = fetch) {
       const campaigns = store.campaigns()
       const assigned = new Map(campaigns.map(item => [item.plan_id, item.plan]))
       const plans = live.filter(plan => !assigned.has(plan.id) || sameTerms(plan, assigned.get(plan.id)))
+      const available = new Map(plans.map(plan => [plan.id, plan]))
+      for (const item of campaigns) item.plan = available.get(item.plan_id) ?? item.plan
       return { configured: api.configured, campaigns, plans }
     }
     if (!api.configured) throw new Problem(503, '赠金服务尚未配置。', 'Bonus service is not configured.')
     if (issue) {
-      if (Object.keys(body).length) throw invalid()
-      return claim(id, viewer.id)
+      // Old clients send {} and can only ever request the first grant.
+      const { expected_claimed = 0 } = body
+      if (Object.keys(body).some(key => key !== 'expected_claimed') ||
+        !Number.isSafeInteger(expected_claimed) || expected_claimed < 0 || expected_claimed >= 1_000_000) throw invalid()
+      return claim(id, viewer.id, expected_claimed + 1)
     }
-    const input = parseInput(body)
     const existing = edit ? store.campaign(id) : null
+    const input = parseInput(body, existing)
     // Pausing remains possible even if the upstream plan has disappeared.
-    const plan = existing && !input.enabled ? existing.plan : await api.verifyPlan(input.plan_id, existing?.plan)
+    const pause = existing && !input.enabled && existing.max_claims_per_user === input.max_claims_per_user
+    const plan = pause ? existing.plan : await api.verifyPlan(input.plan_id, existing?.plan)
+    if (!pause) checkPlanLimit(plan, input.max_claims_per_user)
     store.save(existing?.id, input, plan, viewer.id)
     return null
   }

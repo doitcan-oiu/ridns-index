@@ -7,14 +7,14 @@ import { mockGateway } from './mock-gateway.mjs'
 const ok = data => Response.json({ success: true, data })
 const plan = { id: 5, title: 'Trial', total_amount: 500000, duration_unit: 'day', duration_value: 7 }
 const input = {
-  title: 'Welcome', description: 'Trial credit', plan_id: plan.id, stock: 10,
+  title: 'Welcome', description: 'Trial credit', plan_id: plan.id, stock: 10, max_claims_per_user: 3,
   starts_at: 1700000000, ends_at: 1900000000, enabled: true,
 }
 
 test('users load offers, claim as themselves and set their own billing preference', async t => {
   const offers = {
     configured: true, plan_ids: [plan.id],
-    campaigns: [{ ...input, id: 9, plan, remaining: 8, claim: null }],
+    campaigns: [{ ...input, id: 9, plan, remaining: 8, claimed: 1, claim: 'claimed' }],
   }
   const calls = []
   mockGateway(t, (path, { method, headers, body }) => {
@@ -34,11 +34,11 @@ test('users load offers, claim as themselves and set their own billing preferenc
   })
   const api = createGateway({ getItem: () => 'sid:current', setItem() {} })
   assert.deepEqual(await api.bonuses(), offers)
-  assert.deepEqual(await api.claimBonus(9), { status: 'claimed' })
+  assert.deepEqual(await api.claimBonus(9, 1), { status: 'claimed' })
   await api.setBillingPreference('subscription_first')
   assert.deepEqual(calls, [
     ['GET', '/api/bonus/self', undefined],
-    ['POST', '/api/bonus/claim/9', {}],
+    ['POST', '/api/bonus/claim/9', { expected_claimed: 1 }],
     ['PUT', '/api/subscription/self/preference', { billing_preference: 'subscription_first' }],
   ])
 })
@@ -46,7 +46,7 @@ test('users load offers, claim as themselves and set their own billing preferenc
 test('legacy admins manage campaigns with their portal session and the exact campaign fields', async t => {
   const admin = {
     configured: true, plans: [plan],
-    campaigns: [{ ...input, id: 9, plan, claimed: 1, pending: 1 }],
+    campaigns: [{ ...input, id: 9, plan, participants: 2, claimed: 1, pending: 1 }],
   }
   const calls = []
   mockGateway(t, (path, { method, headers, body }) => {
@@ -80,8 +80,11 @@ test('invalid campaign ids never reach the proxy for claims or edits', async t =
   const fetch = mockGateway(t, () => ok(null))
   const api = createGateway({ getItem: () => '8' })
   for (const id of [0, -1, 1.1, NaN, Infinity, 2 ** 53, '1', '1/../admin']) {
-    await assert.rejects(api.claimBonus(id))
+    await assert.rejects(api.claimBonus(id, 0))
     await assert.rejects(api.updateBonus(id, input))
+  }
+  for (const count of [-1, 0.1, '1', undefined, null, NaN, Infinity]) {
+    await assert.rejects(api.claimBonus(1, count))
   }
   assert.equal(fetch.mock.callCount(), 0)
 })
@@ -94,8 +97,8 @@ test('pending and uncertain claims never become successes or trigger automatic r
     return Promise.reject(new Error('Connection lost'))
   })
   const api = createGateway({ getItem: () => '8' })
-  assert.deepEqual(await api.claimBonus(1), { status: 'pending' })
-  await assert.rejects(api.claimBonus(2))
+  assert.deepEqual(await api.claimBonus(1, 0), { status: 'pending' })
+  await assert.rejects(api.claimBonus(2, 0))
   assert.deepEqual(calls, [['POST', '/api/bonus/claim/1'], ['POST', '/api/bonus/claim/2']])
 })
 
@@ -103,7 +106,7 @@ test('a late claim response cannot be applied after logout', async t => {
   const claim = Promise.withResolvers()
   mockGateway(t, path => path === '/api/user/logout' ? ok(null) : claim.promise)
   const api = createGateway({ getItem: () => '8', removeItem() {} })
-  const result = api.claimBonus(9)
+  const result = api.claimBonus(9, 1)
   await api.logout()
   claim.resolve(ok({ status: 'claimed' }))
   await assert.rejects(result, /账户已切换|account has changed/)

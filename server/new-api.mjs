@@ -99,13 +99,19 @@ export function newApi(env, request) {
     },
     async history(uid) {
       const rows = await read('users/' + uid + '/subscriptions')
+      const plans = new Map()
       const ids = new Set()
       for (const row of rows) {
         const sub = row?.subscription
-        if (!positive(sub?.plan_id) || sub.user_id !== uid) throw failed()
-        ids.add(sub.plan_id)
+        if (!positive(sub?.plan_id) || !positive(sub.id) || sub.user_id !== uid) throw failed()
+        if (ids.has(sub.id)) continue
+        ids.add(sub.id)
+        const entry = plans.get(sub.plan_id) ?? { count: 0, latestId: 0 }
+        entry.count++
+        entry.latestId = Math.max(entry.latestId, sub.id)
+        plans.set(sub.plan_id, entry)
       }
-      return ids
+      return plans
     },
     async bind(uid, planId) {
       const { ok, status, body } = await upstream('/subscription/admin/bind', admin, { user_id: uid, plan_id: planId })
