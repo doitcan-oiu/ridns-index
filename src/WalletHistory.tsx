@@ -7,11 +7,8 @@ import { useI18n, type Translate } from './i18n'
 import { PaymentIcon } from './PaymentIcon'
 import type { SubscriptionPlan, SubscriptionSelf, TopUpInfo } from './types'
 import { topUpAmounts } from './wallet-api'
+import { timestamp } from './wallet-bonus'
 import './wallet-history.css'
-
-function timestamp(value: number, format: Intl.DateTimeFormat) {
-  return value > 0 && value <= 8.64e12 ? format.format(value * 1000) : '—'
-}
 
 function Status({ value }: { value: string }) {
   const { t } = useI18n()
@@ -25,9 +22,9 @@ function Status({ value }: { value: string }) {
   return <span className="cs-status" data-status={value}><i />{label}</span>
 }
 
-function HistoryTable({ title, period, refreshLabel, retry, error, columns, rows, empty, note, page, size, total, change }: {
+export function HistoryTable({ title, period, refreshLabel, retry, error, columns, rows, empty, note, page, size, total, change }: {
   title: string; period?: string; refreshLabel: string; retry: () => void; error?: string
-  columns: string[]; rows?: { id: number; cells: ReactNode[] }[]; empty: string; note?: string
+  columns: string[]; rows?: { id: number | string; cells: ReactNode[] }[]; empty: string; note?: string
   page: number; size: number; total: number; change: (page: number, size: number) => void
 }) {
   const loading = !rows && !error

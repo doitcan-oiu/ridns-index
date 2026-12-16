@@ -1,4 +1,6 @@
 import { Fragment, useEffect, useState } from 'react'
+import { TicketPercent } from 'lucide-react'
+import { canManageBonus } from './bonus'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { useApp } from './app-context'
 import { useI18n } from './i18n'
@@ -8,7 +10,7 @@ import { consoleGroups } from './console-links'
 import { NewsBadge } from './NewsContext'
 
 export function ConsoleNav({ close }: { close?: () => void }) {
-  const { name } = useApp()
+  const { name, user } = useApp()
   const { lang, t } = useI18n()
   const { pathname } = useLocation()
   const [open, setOpen] = useState(false)
@@ -29,6 +31,13 @@ export function ConsoleNav({ close }: { close?: () => void }) {
           </NavLink>
         })}
       </Fragment>)}
+      {canManageBonus(user) && <>
+        <div className="cs-nav-label">{t('管理员', 'Admin')}</div>
+        <NavLink className="cs-nav-link" to="/console/admin/bonuses" onClick={close}
+          title={t('赠金管理', 'Bonus campaigns')} aria-label={t('赠金管理', 'Bonus campaigns')}>
+          <TicketPercent/><span>{t('赠金管理', 'Bonus campaigns')}</span>
+        </NavLink>
+      </>}
       {pathname.replace(/\/$/, '') === '/console/chat' && <ChatHistory close={close} />}
     </nav>
     <AccountMenu sidebar open={open} setOpen={setOpen} onSelect={close} />

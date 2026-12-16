@@ -4,7 +4,7 @@ import tailwind from '@tailwindcss/vite'
 import { portalProxy } from './deploy/portal-proxy'
 
 export default defineConfig(({ mode }) => {
-  const env = loadEnv(mode, process.cwd(), '')
+  const env = loadEnv(mode, process.cwd(), ['NEW_API_ORIGIN', 'VITE_'])
   const target = new URL(env.NEW_API_ORIGIN || 'https://api.ridns.com')
   if (!['http:', 'https:'].includes(target.protocol) || target.username || target.password ||
       target.pathname !== '/' || target.search || target.hash) {
@@ -18,7 +18,11 @@ export default defineConfig(({ mode }) => {
       'import.meta.env.VITE_SDK_ORIGIN': JSON.stringify(target.origin),
       'import.meta.env.VITE_DEMO': JSON.stringify(String(demo)),
     },
-    server: local,
+    server: {
+      ...local,
+      // Extend Vite's defaults to cover private service code and local SQLite data.
+      fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/server/**', '**/*.sqlite*', '**/*.db', '**/*.db-*'] },
+    },
     preview: local,
     build: { chunkSizeWarningLimit: 650 },
   }

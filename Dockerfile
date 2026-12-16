@@ -1,9 +1,15 @@
-FROM node:24-alpine AS sqlite-init
+FROM node:24-alpine AS data-runtime
 WORKDIR /opt/ridns
 RUN mkdir /data && chown node:node /data && chmod 700 /data
-COPY deploy/sqlite-init.mjs ./
 USER node
+
+FROM data-runtime AS sqlite-init
+COPY deploy/sqlite-init.mjs ./
 CMD ["node", "sqlite-init.mjs"]
+
+FROM data-runtime AS bonus
+COPY server/*.mjs ./server/
+CMD ["node", "server/bonus.mjs"]
 
 FROM node:24-alpine AS build
 WORKDIR /app

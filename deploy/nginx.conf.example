@@ -27,6 +27,8 @@ server {
     # real_ip_header CF-Connecting-IP;
     # New API 的入口也须仅从受信任的门户代理还原 IP，避免所有用户共用限额。
     set $ridns_origin https://ridns_new_api;
+    # 在 Nginx 所在主机运行赠金服务，仅监听回环地址。PORTAL_ORIGIN 应与公开来源一致。
+    set $ridns_bonus_origin http://127.0.0.1:8787;
     proxy_set_header X-Forwarded-Proto https;
     proxy_set_header X-Forwarded-Host ridns.com;
     proxy_set_header Host api.ridns.com;

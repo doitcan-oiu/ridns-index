@@ -1,6 +1,6 @@
 # Ri DNS 用户门户
 
-这是一个独立部署的 React 19、TypeScript、Tailwind CSS 4 单页应用。已有的 [New API](https://github.com/QuantumNous/new-api) 继续处理账户、鉴权、模型路由和计费。门户提供用户功能，管理员还可只读查看全站用量和使用日志，管理操作仍在 New API 原站完成。
+这是一个独立部署的 React 19、TypeScript、Tailwind CSS 4 用户门户。[New API](https://github.com/QuantumNous/new-api) 继续处理账户、鉴权、模型路由和计费。管理员可查看全站用量和使用日志，在门户管理赠金活动。赠金服务使用 Node.js 和 SQLite，直接调用 New API 已有的订阅接口。
 
 | 页面 | 地址 |
 | --- | --- |
@@ -11,12 +11,13 @@
 | 登录与注册 | `/login`、`/register` |
 | 用量概览、密钥管理、使用日志 | `/console`、`/console/keys`、`/console/logs` |
 | 账单、订阅、推广联盟 | `/console/wallet`、`/console/subscriptions`、`/console/invites` |
+| 赠金管理（管理员、超级管理员） | `/console/admin/bonuses` |
 | 通知与偏好、账户绑定 | `/console/settings`、`/console/settings/bindings` |
 | 账户安全、登录会话、访问令牌 | `/console/settings/security`、`/console/settings/sessions`、`/console/settings/tokens` |
 
 ## Docker Compose 启动
 
-在项目根目录运行以下命令。默认只启动门户，使用现有的 `https://api.ridns.com`，不需要在宿主机安装 Node.js 或另起 New API。
+在项目根目录运行以下命令。默认启动门户和赠金服务，使用现有的 `https://api.ridns.com`，不需要在宿主机安装 Node.js 或另起 New API。未配置管理员令牌时关闭活动管理和发券，普通订阅仍可用。
 
 ```sh
 docker compose up -d --build
@@ -25,13 +26,13 @@ docker compose ps
 
 打开 [http://127.0.0.1:8088](http://127.0.0.1:8088)。[Dockerfile](Dockerfile) 在 Node.js 24 中构建前端，运行时由 Nginx 提供页面和同源反代。`/healthz` 只检查本地页面，`/api/status` 可用来验证到 New API 的连通性。**默认连接真实后端**，登录后创建密钥、调用模型、充值等均会操作真实账户。
 
-直接编辑 [docker-compose.yml](docker-compose.yml) 中的 `services.portal.environment` 和 `ports`。可以将每行冒号右侧的整段值替换为固定配置。以下示例使用独立的门户和 API 域名。
+建议在项目根目录的 `.env` 中设置地址和端口。直接编辑 [docker-compose.yml](docker-compose.yml) 时保留两个服务共用的 YAML 锚点。以下示例使用独立的门户和 API 域名。
 
 ```yaml
 environment:
-  NEW_API_ORIGIN: "https://api.ridns.com"
+  NEW_API_ORIGIN: &new_api_origin "https://api.ridns.com"
   SDK_ORIGIN: ""
-  PORTAL_ORIGIN: "https://ridns.com"
+  PORTAL_ORIGIN: &portal_origin "https://ridns.com"
   VITE_SITE_NAME: "Ri DNS"
   PORTAL_TRUSTED_PROXY: ""
 ports:
@@ -50,6 +51,8 @@ ports:
 | `SDK_ORIGIN` | 空 | 对外展示的 SDK 来源。留空时公开使用 `NEW_API_ORIGIN`。 |
 | `PORTAL_TRUSTED_PROXY` | 空 | 可选，仅限一个受信任的前置代理 IP。留空时忽略来访者自带的真实 IP 头。 |
 | `VITE_SITE_NAME` | 空 | 从 New API 获取站点名。Docker 构建固定关闭演示模式。 |
+| `BONUS_ADMIN_TOKEN` | 空 | 仅传给赠金服务的 New API 管理员个人访问令牌，填原值，省略 Bearer 前缀。 |
+| `BONUS_ADMIN_USER_ID` | 空 | 仅上游要求 `New-Api-User` 时填写令牌所属管理员 ID。 |
 
 ### 接到现有 OpenResty
 
@@ -73,17 +76,29 @@ location / {
 
 经 HTTPS 门户访问 `/api/status`，在 `docker compose logs --tail=20 portal` 中确认容器实际看到的上一跳来源。如果是受控且会覆盖 `X-Real-IP` 的宿主机入口，将该地址填入 `PORTAL_TRUSTED_PROXY` 后执行 `docker compose up -d`。保持端口仅供该入口访问。再按下文的[两台服务器配置](#门户和-api-分属两台服务器未开启-cdn)设置 API 服务器 B 的真实 IP 传递，避免多人共享代理限额。
 
-### 为扩展功能预留 SQLite
+### 配置赠金活动
+
+1. 在 New API 原站完成[支付合规确认](https://github.com/QuantumNous/new-api/blob/v1.0.0-rc.52/controller/subscription.go#L338-L352)。用管理员账号创建单独的个人访问令牌，勾选 [`billing:read` 和 `billing:write`](https://github.com/QuantumNous/new-api/blob/v1.0.0-rc.52/middleware/access_token_routes.go#L118-L134)。两项都需要。请勿使用模型调用密钥。
+2. 在服务器的 `.env` 中填入 `BONUS_ADMIN_TOKEN`，并将 `PORTAL_ORIGIN` 设置为用户浏览器实际访问的协议、域名和端口，例如 `https://ridns.com`。通过本机 HTTP 直连 Compose 时填 `http://127.0.0.1:8088`。将 `NEW_API_ORIGIN` 指向正确的 New API 实例，跨主机使用 HTTPS。执行 `docker compose up -d --build`。令牌只用于服务端，不能带 `VITE_` 前缀、写在页面里或提交到 Git。
+3. 在 New API 中创建一个从未对外售卖的专用订阅套餐并下架。填写有限的总额度和有效期，不重置额度，不变更用户分组。建议每人限购 1 次并允许钱包回退。面额按套餐的 `total_amount` 和站点额度换算规则显示，套餐售价不决定赠金。比如推广 5 元、7 天有效，就按站点换算设置价值 5 元的总额度和 7 天时长。
+4. 用管理员或超级管理员登录门户，进入「管理员 → 赠金管理 → 新增活动」，选择套餐或输入 ID，填写名称、说明、发放数量和领取时间，勾选「上线活动」。时间按浏览器本地时区填写，留空不限。每个活动独占一个套餐 ID，创建后不能换绑。可编辑活动、暂停或恢复发放。暂停或结束只影响新领取，已发放的券按各自的有效期使用。
+5. 用户进入「账单 → 账户钱包」确认领取，可查看可用赠金、领取记录和到期时间。每人每个活动限领一次。钱包按有效赠金订阅的剩余额度求和，不增加充值余额。门户的普通订阅列表和历史记录始终排除所有绑定过的套餐 ID。请勿将原有付费套餐改作赠金，或将赠金套餐重新上架。
+
+默认保留原有扣费偏好。使用「余额优先」或「仅余额」的用户可勾选「领取后设为订阅优先」，也可在到账后从钱包单独修改。这会影响该账号的全部订阅。「仅订阅」用户保持原设置。[New API 按到期时间和 ID 选择可覆盖本次预扣的订阅](https://github.com/QuantumNous/new-api/blob/v1.0.0-rc.52/model/subscription.go#L1280-L1305)，不能单独指定赠金先于所有付费订阅，也不能将一笔预扣拆到多张券和余额中。订阅优先模式下，只有[所有生效订阅都允许回退](https://github.com/QuantumNous/new-api/blob/v1.0.0-rc.52/model/subscription.go#L846-L862)时才能使用钱包兜底。扣费由原有 New API 执行，SDK 地址、密钥和模型请求路径保持不变。
+
+赠金服务只在 Compose 内网监听，Nginx 将 `/api/bonus/*` 转给它。服务通过 `/api/user/self` 验证用户 ID 和角色，核对当前套餐及用户订阅历史后，在 SQLite 事务中预留名额，再由服务端[绑定套餐](https://github.com/QuantumNous/new-api/blob/v1.0.0-rc.52/model/subscription.go#L686-L716)。更改额度、时长、钱包回退规则或重新上架会阻止继续发放。需要不同条款时请新建套餐和活动。
+
+上游明确拒绝时释放名额。超时或返回结果不确定时保留「处理中」，不自动重发。用户刷新钱包时会再次核对订阅历史，确认已经发放后更新状态。长期未确认时，可在门户 SQLite 中只读查询 `SELECT campaign_id, user_id, plan_id, created_at FROM bonus_claims JOIN bonus_campaigns ON id = campaign_id WHERE status = 'pending'`，对照 New API 的订阅记录和请求日志。确认未到账且原请求已结束后，可由管理员在 New API 原站为该用户补发同一套餐，再刷新钱包核对。不要直接清空领取表。
+
+### SQLite 持久化与检查
 
 ```sh
 docker compose run --rm --build sqlite-init
 ```
 
-该命令在命名卷 `portal-data` 中初始化 `/data/portal.sqlite` 并检查完整性。已有数据库会保留数据和表结构。工具运行后退出，无需常驻数据库服务。日常启动门户不依赖此步骤，Nginx 也不挂载该卷。
+该命令可选，用于检查数据库完整性。赠金服务启动时自动在命名卷 `portal-data` 的 `/data/portal.sqlite` 建表，使用 UID 1000。只有赠金服务和检查工具挂载数据卷。数据库记录活动、套餐映射和领取状态，用户余额和消费仍存放在 New API。
 
-后续在同一个 [docker-compose.yml](docker-compose.yml) 中新增后端服务，挂载 `portal-data:/data`，进程使用与初始化工具相同的 UID 1000。由后端按需建表、调用 New API 并向前端提供接口。保留相同的 Compose 项目名以复用原卷。此库与 New API 的账户、密钥和计费数据独立。
-
-`docker compose down` 停止并移除容器，保留数据卷。需要保留扩展数据时不要使用 `down -v` 或删除卷。
+同一个门户只使用一份持久库，切换 New API 实例时隔离各自的数据卷。保留相同的 Compose 项目名以复用原卷。请使用 SQLite 在线备份或停服后备份整个卷，包括 WAL 文件。丢失该库会丢失活动、套餐分类和限领记录。`docker compose down` 会保留数据卷，勿用 `down -v`。
 
 ## 本地开发
 
@@ -96,9 +111,11 @@ npm ci
 VITE_DEMO=true npm run dev
 ```
 
-打开终端显示的本机地址，通常为 `http://127.0.0.1:5173`。演示账号为 `demo`，密码为 `demo123456`，一次性演示兑换码为 `RIDNS-DEMO`。演示账户、密钥、余额和订阅保存在当前浏览器的本地存储中。演示充值和套餐购买只修改本地数据。请勿输入真实账号、密码或密钥。
+打开终端显示的本机地址，通常为 `http://127.0.0.1:5173`。普通演示账号为 `demo`，管理员演示账号为 `demo-admin`，密码均为 `demo123456`，一次性演示兑换码为 `RIDNS-DEMO`。可以用管理员创建活动，再在同一浏览器退出并换普通账号领取。演示模式使用本地存储，不需要单独启动赠金服务。请勿输入真实账号、密码或密钥。
 
 联调时可以复制 [`.env.example`](.env.example) 为 `.env.local`，按需修改后运行 `npm run dev`。**默认连接真实后端**，创建密钥、兑换、充值和订阅会操作真实账户。余额购买套餐会扣费，调试请求也可能产生费用。只在本机运行开发服务器。
+
+非演示模式还需单独启动赠金服务以提供订阅分类。将 `.env.local` 中的 `PORTAL_ORIGIN` 改为 Vite 的实际访问来源，设置 `BONUS_DB_PATH` 指向静态目录外、父目录可写的 SQLite 文件。另开终端执行 `node --env-file=.env.local server/bonus.mjs`，默认仅监听 `127.0.0.1:8787`。不填管理员令牌可测试普通订阅。请使用独立测试实例验证发放。
 
 | 配置 | 默认值 | 用途 |
 | --- | --- | --- |
@@ -116,7 +133,7 @@ VITE_DEMO=false npm run build
 VITE_DEMO=false npm run preview
 ```
 
-`npm test` 使用模拟响应检查客户端逻辑。构建先运行 TypeScript 检查，再将生产静态文件写入 `dist/`。最后一行是可选的[本地构建预览](https://vite.dev/guide/static-deploy.html)。开发和预览服务器均启用同源反代。演示模式拒绝所有 API 转发。直接部署 `dist/` 时 SDK 地址在构建时确定，Docker 部署时由容器启动配置指定。
+`npm test` 使用模拟响应检查客户端逻辑，并在临时 SQLite 库验证权限、库存和异常发放。构建先运行 TypeScript 检查，再将生产静态文件写入 `dist/`。最后一行是可选的[本地构建预览](https://vite.dev/guide/static-deploy.html)。开发和预览服务器均启用同源反代。演示模式拒绝所有 API 转发。直接部署 `dist/` 时 SDK 地址在构建时确定，Docker 部署时由容器启动配置指定。
 
 ## 生产部署
 
@@ -130,6 +147,8 @@ VITE_DEMO=false npm run preview
 | `https://api.ridns.com/v1` | 对外公布的 SDK 地址。门户不代理 `/v1`。 |
 
 ### 手动部署门户与 CDN
+
+在静态根目录外部署 [server](server/) 内的全部 `.mjs` 文件，用 Node.js 24 常驻运行 `node --env-file=/etc/ridns/bonus.env server/bonus.mjs`。环境文件按[赠金配置](#配置赠金活动)设置上游和门户来源，指定 `BONUS_DB_PATH` 为持久化文件，限制文件和目录权限。服务与 Nginx 在同机时保留示例中的 `set $ridns_bonus_origin http://127.0.0.1:8787;`，无需对外开放该端口。不要将 New API 订阅管理接口直接开放给浏览器。
 
 1. 运行 `npm ci`、`npm test` 和 `VITE_DEMO=false npm run build`，将 `dist/` 内容发布到门户根目录，保留 [Lumen 许可](public/Lumen-LICENSE.txt)。
 2. 将 [API 允许列表](deploy/portal-api-map.inc) 和 [共享路由](deploy/portal-server.inc) 复制到 `/etc/nginx/ridns/`，再将 [Nginx 示例](deploy/nginx.conf.example) 放在 `http` 上下文内，按实际部署修改域名、静态目录和证书路径。检查共享路由中上游 TLS 验证使用的 CA 文件。先用 `nginx -t` 检查，再重载门户配置。新增用户接口时同步更新 [Vite 路由](deploy/portal-proxy.ts) 和 Nginx 允许列表。

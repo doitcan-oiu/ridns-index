@@ -1,0 +1,74 @@
+.ba-list { container-type: inline-size; }
+.ba-list header, .ba-list h2, .ba-actions, .ba-title, .ba-progress > div, .ba-editor footer {
+  display: flex; align-items: center; gap: 8px;
+}
+.ba-list header { padding: 14px 18px; justify-content: space-between; flex-wrap: wrap; }
+.ba-list h2, .ba-list h3 { font-size: 14px; font-weight: 550; }
+.ba-list p, .ba-list h2 span, .ba-progress, .ba-editor small, .ba-plan dt {
+  color: var(--color-muted); font-size: 12px; font-weight: 400; line-height: 1.6;
+}
+.ba-list article {
+  border-top: 1px solid var(--color-line); padding: 18px; display: grid; align-items: center; gap: 20px;
+  grid-template-columns: minmax(0,1.4fr) minmax(0,1fr) minmax(168px,1fr) minmax(190px,1fr) auto;
+  overflow-wrap: anywhere;
+}
+.ba-list article:hover { background: #ffffff02; }
+.ba-title { flex-wrap: wrap; gap: 4px 12px; }
+.ba-title p { width: 100%; white-space: pre-line; }
+.ba-title .cs-status { flex: none; gap: 6px; }
+.ba-list strong { display: block; font-size: 13px; font-weight: 550; margin-bottom: 4px; }
+.ba-progress b, .ba-time span { color: var(--color-fg); font-weight: 450; }
+.ba-progress > div:first-child, .ba-time p { display: flex; justify-content: space-between; gap: 10px; }
+.ba-progress b { font-variant-numeric: tabular-nums; }
+.ba-progress .ba-track { gap: 0; height: 4px; background: #2b303a; margin: 6px 0; }
+.ba-track i { background: var(--cs-positive); height: 100%; }
+.ba-track i + i { background: var(--cs-amber); }
+.ba-time p + p { margin-top: 5px; }
+.ba-actions { justify-content: flex-end; }
+.cs-shell .ba-actions button { padding: 6px 11px; font-size: 12px; min-height: 32px; }
+.ba-list .ba-warning, .ba-editor .ba-warning { color: var(--cs-amber); }
+.ba-error { color: #ff9696; font-size: 13px; overflow-wrap: anywhere; }
+
+.ba-editor { --settings-pad: 20px; display: contents; }
+.ba-editor fieldset, .ba-plan { display: grid; gap: 14px; min-width: 0; grid-template-columns: minmax(0,1fr); }
+.ba-editor label, .ba-selector { display: grid; gap: 7px; min-width: 0; font-size: 13px; }
+.ba-pair { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+.ba-pair.ba-basics { grid-template-columns: minmax(0,1fr) minmax(140px,30%); }
+.ba-editor .ui-input { background: var(--cs-base); width: 100%; min-height: 38px; }
+.ba-editor textarea { resize: vertical; max-height: 144px; }
+.ba-editor fieldset > small { margin-top: -8px; }
+.ba-plan { border: 1px solid var(--color-line); padding: 14px; background: var(--cs-chrome); gap: 10px; }
+.ba-plan h3 { font-weight: 550; overflow-wrap: anywhere; }
+.ba-plan dl { display: grid; gap: 12px; grid-template-columns: repeat(4,minmax(0,1fr)); }
+.ba-plan dd { margin-top: 2px; font-size: 13px; font-weight: 500; overflow-wrap: anywhere; }
+.ba-plan dl > :first-child dd { color: var(--cs-positive); }
+.ba-plan .ba-warning { margin-top: -6px; }
+.ba-editor .ba-error { margin-top: 10px; }
+.ba-editor footer {
+  justify-content: flex-end; flex-wrap: wrap; margin-top: 16px; padding-top: 14px;
+  border-top: 1px solid var(--color-line);
+}
+.ba-editor footer label { display: flex; align-items: center; cursor: pointer; margin-right: auto; }
+.ba-editor input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--color-brand); }
+
+@container (max-width: 960px) {
+  .ba-list article { grid-template-columns: minmax(0,1fr) minmax(0,1fr) auto; gap: 15px 24px; }
+  .ba-title { grid-column: 1 / 3; }
+  .ba-actions { grid-column: 3; grid-row: 1; }
+}
+@container (max-width: 680px) {
+  .ba-list header { padding: 14px; }
+  .ba-list article { grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 14px; padding: 14px; }
+  .ba-time { grid-column: 1 / -1; }
+  .ba-actions { grid-column: 1 / -1; grid-row: auto; }
+  .ba-actions button { flex: 1; }
+  .ba-progress > div:first-child { flex-wrap: wrap; gap: 1px 5px; }
+}
+@media (max-width: 600px) {
+  .ba-editor { --settings-pad: 14px; }
+  .ba-editor .ui-input { font-size: 16px; }
+  .ba-editor .ba-pair { grid-template-columns: minmax(0,1fr); }
+  .ba-plan { padding: 12px; }
+  .ba-plan dl { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .ba-editor footer label { width: 100%; margin-bottom: 5px; }
+}

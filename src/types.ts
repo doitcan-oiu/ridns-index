@@ -1,5 +1,6 @@
 import type { SecurityGateway } from './security-api'
 import type { AccessGateway } from './access-api'
+import type { BonusGateway } from './bonus'
 import type { SettingsGateway } from './settings-api'
 import type { PasskeyFlow } from './passkey'
 import type { ChatSettings, Message } from './chat'
@@ -302,7 +303,7 @@ export type SubscriptionSelf = {
   all: Subscription[]
   billing_preference: string
 }
-export interface Gateway extends SettingsGateway, SecurityGateway, AccessGateway {
+export interface Gateway extends SettingsGateway, SecurityGateway, AccessGateway, BonusGateway {
   passkeyLogin(assertion: (flow: PasskeyFlow) => Promise<{flow_token: string; credential: unknown}>): Promise<User>
   status(): Promise<Site>
   notice(): Promise<string>

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { isPortalRequest } from '../deploy/portal-proxy.ts'
+import { isBonusRequest, isPortalRequest } from '../deploy/portal-proxy.ts'
 
 const origin = 'https://portal.example'
 
@@ -10,7 +10,8 @@ export function mockGateway(t, reply, { accountOAuth = false } = {}) {
     assert.match(url.pathname, /^\/(?:api|pg)\/.+/)
     const path = url.pathname + url.search
     assert.equal(String(input), path)
-    assert.ok(isPortalRequest(options.method, url.pathname), options.method + ' ' + path)
+    const allowed = url.pathname.startsWith('/api/bonus/') ? isBonusRequest : isPortalRequest
+    assert.ok(allowed(options.method, url.pathname), options.method + ' ' + path)
     assert.equal(options.mode, 'same-origin', path)
     assert.equal(options.cache, 'no-store', path)
     assert.equal(options.redirect, 'error', path)

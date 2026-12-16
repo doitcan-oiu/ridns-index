@@ -1,4 +1,5 @@
 import { demoAccess } from './access-demo.ts'
+import { demoBonuses } from './bonus-demo.ts'
 import { demoSecurity } from './security-demo.ts'
 import { preferenceBody, type EmailFlow } from './settings-api.ts'
 import { translate as t } from './language.ts'
@@ -55,6 +56,8 @@ function sampleModels(): Model[] {
 
 type Account = {
   user: User; tokens: Token[]; redeemed: boolean; subscriptions?: Subscription[]; topUps?: TopUpRecord[]; referralTimes?: number[]
+  billingPreference?: 'subscription_first' | 'wallet_first'
+  bonusProfile?: string
 }
 function page<T>(rows: T[], index: number, size: number) {
   return { items: rows.slice((index - 1) * size, index * size), total: rows.length }
@@ -351,11 +354,12 @@ export function createDemo(): Gateway {
     save({
       user: {
         id: initial ? 1 : now(), username, display_name: initial ? 'Demo' : username, group: 'default',
+        ...(username === 'demo-admin' && { id: 2, role: 10, display_name: 'Demo Admin' }),
         quota: initial ? 21450000 : 0,
         used_quota: initial ? sampleTokens.reduce((sum, token) => sum + token.used_quota, 0) : 0,
         request_count: initial ? logs.length : 0,
       },
-      tokens: initial ? sampleTokens : [], redeemed: false,
+      tokens: initial ? sampleTokens : [], redeemed: false, bonusProfile: crypto.randomUUID(),
     })
   }
 
@@ -363,6 +367,7 @@ export function createDemo(): Gateway {
   const drafts = new Map<string, Partial<User>>()
   const username = () => account().user.username
   const viewer = () => ({ has_password: true, linux_do_id: username() === 'demo' ? 'demo' : undefined, ...account().user, ...drafts.get(username()) })
+  const bonus = demoBonuses(account, quotaPerUnit)
   let emailFlow: (EmailFlow & { owner: string }) | undefined
   function activeEmailFlow(token: string) {
     if (!emailFlow || emailFlow.owner !== username() || emailFlow.flow_token !== token || emailFlow.expires_at <= now()) {
@@ -373,6 +378,7 @@ export function createDemo(): Gateway {
   return {
     ...demoSecurity(username),
     ...demoAccess(username),
+    ...bonus.gateway,
     async savePreferences(value, admin) {
       const body = preferenceBody(value, admin)
       drafts.set(username(), { ...drafts.get(username()), setting: body })
@@ -479,9 +485,9 @@ export function createDemo(): Gateway {
     oauthState: noOAuth,
     oauthLogin: noOAuth,
     async login(username, password) {
-      if (username === 'demo') {
-        if (password !== 'demo123456') throw new Error(t('请使用演示账号 demo 和密码 demo123456。', 'Use the demo account demo with password demo123456.'))
-        if (!localStorage.getItem(storageKey(username))) createAccount(username, true)
+      if (username === 'demo' || username === 'demo-admin') {
+        if (password !== 'demo123456') throw new Error(t('演示账号的密码为 demo123456。', 'Use password demo123456 for the demo account.'))
+        if (!localStorage.getItem(storageKey(username))) createAccount(username, username === 'demo')
       } else if (!localStorage.getItem(storageKey(username))) {
         throw new Error(t('演示账号不存在，请先注册或使用 demo。', 'Account not found. Sign up or use the demo account.'))
       }
@@ -491,7 +497,7 @@ export function createDemo(): Gateway {
     async logout() { emailFlow = undefined; localStorage.removeItem(session) },
     async register({ username, aff_code }) {
       // A local profile has no credentials and never stores a supplied password.
-      if (username === 'demo' || localStorage.getItem(storageKey(username))) throw new Error(t('该用户名已被使用。', 'This username is already taken.'))
+      if (username === 'demo' || username === 'demo-admin' || localStorage.getItem(storageKey(username))) throw new Error(t('该用户名已被使用。', 'This username is already taken.'))
       createAccount(username)
       // Only profiles in this browser participate in the local referral demo.
       const owner = aff_code && localStorage.getItem(inviteKey(aff_code))
@@ -696,8 +702,17 @@ export function createDemo(): Gateway {
     },
     async subscriptions() {
       const time = now()
-      const all = account().subscriptions.map(item => item.end_time <= time ? { ...item, status: 'expired' } : item)
-      return { active: all.filter(item => item.status === 'active'), all, billing_preference: 'subscription_first' }
+      const data = account()
+      const all = [...bonus.subscriptions(data), ...data.subscriptions]
+        .map(item => item.end_time <= time ? { ...item, status: 'expired' } : item)
+      const billing_preference = data.billingPreference ?? (data.user.username === 'demo' ? 'wallet_first' : 'subscription_first')
+      return { active: all.filter(item => item.status === 'active'), all, billing_preference }
+    },
+    async setBillingPreference(preference) {
+      const data = account()
+      if (preference !== 'subscription_first') throw new Error(t('无效的扣费顺序。', 'Invalid billing preference.'))
+      data.billingPreference = preference
+      save(data)
     },
     async buyPlan(planId, method) {
       const data = account()

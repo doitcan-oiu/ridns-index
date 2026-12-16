@@ -17,6 +17,7 @@ map "$request_method:$uri" $ridns_user_api {
     ~^POST:/api/user/(login|login/2fa|register|auth/refresh|auth/logout|topup|aff_transfer)$ 1;
     ~^POST:/api/user/((stripe/|waffo/|waffo-pancake/)?(amount|pay)|creem/pay)$ 1;
     ~^GET:/api/subscription/(plans|self)$                                  1;
+    ~^PUT:/api/subscription/self/preference$                               1;
     ~^POST:/api/subscription/(balance|epay|stripe|creem|waffo-pancake)/pay$ 1;
     ~^GET:/api/(log/self|log/self/stat|task/self|data/self)$                1;
     # 使用日志、单个用户详情与用量概览的全站只读查询，由 New API 验证管理员身份。
@@ -28,4 +29,13 @@ map "$request_method:$uri" $ridns_user_api {
     ~^GET:/api/token/[1-9][0-9]*$                                         1;
     ~^POST:/api/token/[0-9]+/key$                                         1;
     ~^DELETE:/api/token/[0-9]+$                                           1;
+}
+
+# 赠金接口独立校验原始路径，不能由 New API 的允许列表转发。
+map "$request_method:$request_uri" $ridns_bonus_api {
+    default 0;
+    ~^GET:/api/bonus/(self|admin)([?].*)?$       1;
+    ~^POST:/api/bonus/admin([?].*)?$             1;
+    ~^PUT:/api/bonus/admin/[1-9][0-9]*([?].*)?$  1;
+    ~^POST:/api/bonus/claim/[1-9][0-9]*([?].*)?$ 1;
 }

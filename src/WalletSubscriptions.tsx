@@ -9,18 +9,8 @@ import { useI18n, type Translate } from './i18n'
 import { PaymentIcon } from './PaymentIcon'
 import { SubscriptionHistory } from './WalletHistory'
 import type { Subscription, SubscriptionPlan, TopUpInfo } from './types'
+import { duration, ordinarySubscriptions } from './wallet-bonus'
 import './wallet-subscriptions.css'
-
-function duration(unit: string, value: number, locale: string, seconds = 0) {
-  if (unit === 'custom') {
-    const [name, factor] = seconds % 86400 === 0 ? ['day', 86400] : seconds % 3600 === 0 ? ['hour', 3600]
-      : seconds % 60 === 0 ? ['minute', 60] : ['second', 1]
-    unit = name
-    value = seconds / factor
-  }
-  if (value <= 0 || !['year', 'month', 'week', 'day', 'hour', 'minute', 'second'].includes(unit)) return '—'
-  return new Intl.NumberFormat(locale, { style: 'unit', unit, unitDisplay: 'long' }).format(value)
-}
 
 function PlanPrice({ plan }: { plan: SubscriptionPlan }) {
   const { locale } = useI18n()
@@ -201,11 +191,22 @@ export default function Subscriptions() {
   const { amount } = useCurrency()
   const payments = useResource(useCallback(() => api.topUpInfo(), []), true)
   const info = payments.value ?? null
-  const plans = useResource(useCallback(() => api.plans(), []), true)
-  const current = useResource(useCallback(() => api.subscriptions(), []), true)
+  const catalog = useResource(useCallback(() => api.plans(), []), true)
+  const subscriptions = useResource(useCallback(() => api.subscriptions(), []), true)
+  const bonuses = useResource(useCallback(() => api.bonuses(), []), true)
   const [selected, select] = useState<SubscriptionPlan | null>(null)
-  const refresh = () => { plans.retry(); current.retry(); payments.retry() }
+  const refresh = () => { catalog.retry(); subscriptions.retry(); bonuses.retry(); payments.retry() }
   const refreshLabel = t('刷新订阅', 'Refresh subscriptions')
+  // Do not advertise any plans until the classification is available.
+  if (!bonuses.value) return <>
+    <Heading />
+    <section className="console-panel ws-account">
+      <FetchStatus label={t('订阅分类', 'Subscription categories')} {...bonuses} />
+    </section>
+  </>
+  const visible = ordinarySubscriptions(bonuses.value.plan_ids, catalog.value, subscriptions.value)
+  const plans = { ...catalog, value: visible.plans }
+  const current = { ...subscriptions, retry: refresh, value: visible.subscriptions }
   const loading = (!plans.value && !plans.error) || (!current.value && !current.error)
   return <>
     <Heading />
@@ -255,7 +256,7 @@ export default function Subscriptions() {
           </article>
         })}</div>}
       <SubscriptionHistory {...current} plans={plans.value} />
-      {selected && <PurchaseDialog plan={selected} info={info} close={() => select(null)} refresh={refresh}
+      {selected && plans.value?.some(plan => plan.id === selected.id) && <PurchaseDialog plan={selected} info={info} close={() => select(null)} refresh={refresh}
         active={!!current.value?.active.some(sub => sub.plan_id === selected.id)} />}
     </section>
   </>

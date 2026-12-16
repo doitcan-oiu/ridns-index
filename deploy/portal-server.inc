@@ -26,7 +26,29 @@ proxy_http_version 1.1;
 proxy_set_header Connection "";
 proxy_set_header Accept-Encoding "";
 
+location = /api/bonus { return 404; }
+location ^~ /api/bonus/ {
+    if ($ridns_bonus_api = 0) { return 404; }
+    # 只传用户会话与请求上下文，保留原始 Origin 供赠金服务核对。
+    proxy_pass_request_headers off;
+    proxy_set_header Host $proxy_host;
+    proxy_set_header Connection "";
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header Origin $http_origin;
+    proxy_set_header Sec-Fetch-Site $http_sec_fetch_site;
+    proxy_set_header Content-Type $content_type;
+    proxy_set_header Accept-Language $http_accept_language;
+    proxy_set_header Authorization $http_authorization;
+    proxy_set_header Cookie $http_cookie;
+    proxy_set_header New-Api-User $http_new_api_user;
+    proxy_set_header X-Auth-Session $http_x_auth_session;
+    proxy_hide_header Set-Cookie;
+    proxy_pass $ridns_bonus_origin$uri$is_args$args;
+    add_header Cache-Control "private, no-store" always;
+}
+
 location ^~ /api/ {
+    if ($request_uri ~ ^/api/bonus/) { return 404; }
     if ($ridns_user_api = 0) { return 404; }
     # 转发允许列表验证过的规范化路径，保留原始查询参数。
     proxy_pass $ridns_origin$uri$is_args$args;

@@ -12,6 +12,7 @@ import { readTiers } from './log-billing.ts'
 import { canViewAllLogs, logUserProfile } from './log-metadata.ts'
 import { createDemo } from './demo.ts'
 import { createWallet } from './wallet-api.ts'
+import { createBonusGateway } from './bonus.ts'
 import { chatBody, readCompletion, requireChatGroup } from './chat.ts'
 import { parseTaskArtifacts, taskArtifactPath } from './task-artifacts.ts'
 
@@ -523,6 +524,7 @@ export function createGateway(storage = globalThis.window?.localStorage): Gatewa
 
   return {
     ...createWallet(current, () => site),
+    ...createBonusGateway(accountRequest),
     ...createSettings(accountRequest),
     ...createSecurity(accountRequest),
     ...createAccess(accountRequest),

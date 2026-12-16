@@ -33,7 +33,7 @@ export function isPortalRequest(method: string, path: string) {
       /^user\/passkey\/(login|register|verify)\/(begin|finish)$/.test(route) ||
       /^user\/(?:(?:stripe|waffo|waffo-pancake)\/)?(?:amount|pay)$/.test(route) ||
       /^subscription\/(?:balance|epay|stripe|creem|waffo-pancake)\/pay$/.test(route)
-    case 'PUT': return ['token/', 'user/setting', 'user/self'].includes(route)
+    case 'PUT': return ['token/', 'user/setting', 'user/self', 'subscription/self/preference'].includes(route)
     case 'PATCH': return /^user\/access_tokens\/[1-9]\d*$/.test(route)
     case 'DELETE': return /^token\/\d+$/.test(route) ||
       ['user/self', 'user/passkey', 'user/access_tokens/legacy'].includes(route) ||
@@ -43,16 +43,25 @@ export function isPortalRequest(method: string, path: string) {
   }
 }
 
+export function isBonusRequest(method: string, path: string) {
+  switch (method) {
+    case 'GET': return path === '/api/bonus/self' || path === '/api/bonus/admin'
+    case 'POST': return path === '/api/bonus/admin' || /^\/api\/bonus\/claim\/[1-9]\d*$/.test(path)
+    case 'PUT': return /^\/api\/bonus\/admin\/[1-9]\d*$/.test(path)
+    default: return false
+  }
+}
+
 export function portalProxy(target: URL, demo: boolean): Record<string, ProxyOptions> {
-  return {
-    '^/(?:api|pg|v1)(?:/|\\?|$)': {
-      target: target.origin,
+  function options(upstream: string, allowed: typeof isPortalRequest): ProxyOptions {
+    return {
+      target: upstream,
       changeOrigin: true,
       secure: true,
       cookieDomainRewrite: '',
       bypass(req) {
         const path = req.url?.split('?', 1)[0]
-        if (demo || !path || !req.method || !isPortalRequest(req.method, path)) return false
+        if (demo || !path || !req.method || !allowed(req.method, path)) return false
 
         // Dev and preview are loopback-only. Check the actual listener before
         // translating the local origin for New API's HTTPS-only session guard.
@@ -82,6 +91,10 @@ export function portalProxy(target: URL, demo: boolean): Record<string, ProxyOpt
           res.on('close', () => upstream.destroy())
         })
       },
-    },
+    }
+  }
+  return {
+    '^/api/bonus(?:/|\\?|$)': options('http://127.0.0.1:8787', isBonusRequest),
+    '^/(?:api|pg|v1)(?:/|\\?|$)': options(target.origin, isPortalRequest),
   }
 }

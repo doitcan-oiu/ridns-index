@@ -8,6 +8,8 @@
 !src/**
 !public/
 !public/**
+!server/
+!server/*.mjs
 !deploy/
 !deploy/portal-proxy.ts
 !deploy/portal-api-map.inc

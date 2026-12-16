@@ -3,6 +3,8 @@ import { Navigate, Route, Routes, useMatch } from 'react-router-dom'
 import ConsoleKeys from './ConsoleKeys'
 import type { Conversation } from './Playground'
 import { ConsoleNav } from './ConsoleNav'
+import { useApp } from './app-context'
+import { canManageBonus } from './bonus'
 import Logs from './ConsoleLogs'
 import ConsoleOverview from './ConsoleOverview'
 import WalletPage from './Wallet'
@@ -12,11 +14,13 @@ import ConsoleInvites from './ConsoleInvites'
 const Playground = lazy(() => import('./Playground'))
 const AccountSettings = lazy(() => import('./AccountSettings'))
 const News = lazy(() => import('./NewsPage'))
+const BonusAdmin = lazy(() => import('./BonusAdmin'))
 
 export default function Console({ collapsed, renderHeader }: {
   collapsed: boolean; renderHeader: (tools?: ReactNode) => ReactNode
 }) {
   const chat = useMatch('/console/chat')
+  const { user } = useApp()
   const [conversations, setConversations] = useState<Conversation[]>([])
   function layout(content: ReactNode, tools?: ReactNode) {
     return <>
@@ -34,6 +38,7 @@ export default function Console({ collapsed, renderHeader }: {
     <Route path="logs" element={<Logs />} />
     <Route path="wallet" element={<WalletPage />} />
     <Route path="subscriptions" element={<Subscriptions />} />
+    {canManageBonus(user) && <Route path="admin/bonuses" element={<BonusAdmin />} />}
     <Route path="settings/*" element={<AccountSettings />} />
     <Route path="invites" element={<ConsoleInvites />} />
     <Route path="news/:slug?" element={<News workspace />} />

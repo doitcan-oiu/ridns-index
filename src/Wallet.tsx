@@ -6,6 +6,7 @@ import { checkoutUrl } from './checkout'
 import { Feedback, Heading, message, useCurrency, useNotice, useResource } from './console-ui'
 import { useI18n } from './i18n'
 import { TopUpHistory } from './WalletHistory'
+import { WalletBonus } from './WalletBonus'
 import { WalletTopUp } from './WalletTopUp'
 import './wallet.css'
 
@@ -104,6 +105,7 @@ export default function Wallet() {
       <Balance />
       <Redeem enabled={info?.redemption !== false} />
     </div>
+    <WalletBonus />
     {info ? <WalletTopUp info={info} onComplete={() => refreshHistory(n => n + 1)} />
       : <section className="console-panel"><Feedback {...config} /></section>}
     <TopUpHistory info={info} key={historyVersion} />
